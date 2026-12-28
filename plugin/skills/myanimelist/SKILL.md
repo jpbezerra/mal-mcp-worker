@@ -1,11 +1,11 @@
 ---
 name: myanimelist
-description: Use the user's MyAnimeList (MAL) account through their own server. Use when the user wants to search anime or manga, see or update their MAL list, get suggestions, check the airing schedule, read reviews or news, or undo a list change.
+description: Use the user's MyAnimeList (MAL) account through the server they already run and have connected. Use when the user wants to search anime or manga, see or update their MAL list, get suggestions, check the airing schedule, read reviews or news, or undo a list change.
 ---
 
 # MyAnimeList
 
-Use only the tools of the `myanimelist` server, whose names start with `mal_`. Answer in the user's language.
+Use only the tools of the user's connected MyAnimeList server, whose names start with `mal_`. The plugin's README lists all of them. Answer in the user's language.
 
 ## Reading
 
@@ -24,7 +24,7 @@ Use only the tools of the `myanimelist` server, whose names start with `mal_`. A
 
 ## If the tools are missing or fail
 
-- **Not signed in:** the user signs in to the `myanimelist` server from `/mcp`. The sign-in lasts up to 30 days.
-- **Can't connect:** the user checks the server address in the plugin's settings. It is the full address of the server they run and ends in `/mcp`.
+- **Not signed in:** the user signs in again from Claude's connector settings. The sign-in lasts up to 30 days.
+- **No `mal_` tools:** say that this skill needs the user's own MyAnimeList server to be connected, and stop there. Don't look for or add another server.
 
 Never ask for passwords, tokens or client secrets in the chat.

@@ -1,8 +1,8 @@
 {
   "name": "myanimelist-mcp",
   "displayName": "MyAnimeList MCP (Unofficial)",
-  "version": "0.2.0",
-  "description": "Connect Claude to the MyAnimeList (MAL) MCP server you already run: search anime and manga, manage your lists with undo, and read reviews, news and the airing schedule.",
+  "version": "0.3.0",
+  "description": "Teaches Claude to use the MyAnimeList (MAL) server you already run: find anime and manga, manage your lists safely with undo, and read reviews, news and the airing schedule.",
   "author": {
     "name": "jpbezerra",
     "url": "https://github.com/jpbezerra"
@@ -19,13 +19,5 @@
     "anime",
     "manga",
     "mcp"
-  ],
-  "userConfig": {
-    "server_url": {
-      "type": "string",
-      "title": "Server address",
-      "description": "Full https address of your own MyAnimeList MCP server, ending in /mcp",
-      "required": true
-    }
-  }
+  ]
 }

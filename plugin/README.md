@@ -1,12 +1,12 @@
 # MyAnimeList for Claude (Unofficial)
 
-This plugin connects Claude to a MyAnimeList (MAL) MCP server that you already run, and teaches Claude to use it well: find anime and manga, keep your lists up to date, undo mistakes, and read reviews, news and the airing schedule.
+This plugin teaches Claude to work well with the MyAnimeList (MAL) server that you already run and have connected to Claude: find anime and manga, keep your lists up to date, undo mistakes, and read reviews, news and the airing schedule.
 
 ## What you need
 
-A running copy of the open source [mal-mcp-worker](https://github.com/jpbezerra/mal-mcp-worker) server in your own Cloudflare account. This plugin does not install, host or provide a server, and there is no default address.
+A running copy of the open source [mal-mcp-worker](https://github.com/jpbezerra/mal-mcp-worker) server in your own Cloudflare account. It must already be connected to Claude and signed in with your MyAnimeList account.
 
-When you enable the plugin, enter the full address of your server. Then sign in with your MyAnimeList account on MyAnimeList's own site.
+This plugin contains one skill, which is only written instructions. It does not include, install, host or connect a server.
 
 ## What it can do
 
