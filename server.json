@@ -1,6 +1,6 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.jpbezerra/mal-mcp-worker",
+  "name": "io.github.jpbezerra/myanimelist-mcp",
   "title": "MyAnimeList (MAL)",
   "description": "Self-hosted MyAnimeList (MAL) server: anime, manga, your list, forum. Agents can install it.",
   "version": "0.1.0",
