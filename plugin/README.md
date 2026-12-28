@@ -8,7 +8,7 @@ Install it in Claude Code:
 /plugin install myanimelist-mcp --marketplace jpbezerra/mal-mcp-worker
 ```
 
-Then just say: **"set up MyAnimeList"**. Claude checks what you have installed, downloads the project and guides you through one setup command.
+Then just say: **"set up MyAnimeList"**. Claude checks what you need and guides you step by step, with or without a terminal.
 
 You need a free Cloudflare account and a MyAnimeList account. The server runs in your own Cloudflare account, so your tokens stay with you. The plugin contains only instructions: it collects no data and never asks for secrets in the chat.
 
