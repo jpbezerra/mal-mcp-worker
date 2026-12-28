@@ -8,4 +8,4 @@
 `main` only accepts pull requests, and a check fails if no issue is linked. If you link the
 issue from the sidebar, edit the description to re-run the check.
 
-Never commit `wrangler.toml`, `.dev.vars` or any credentials.
+Never commit `.dev.vars` or any credentials.

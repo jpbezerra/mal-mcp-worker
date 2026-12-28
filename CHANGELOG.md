@@ -12,13 +12,14 @@ Everything below this section is the original work of Leander Thormodsrud Anders
 - `offset` pagination on search, rankings and the seasonal chart, with a hint for the next page.
 - Dynamic client registration (`/oauth/register`) and `/.well-known/oauth-protected-resource`.
 - `readOnlyHint` / `destructiveHint` tool annotations.
+- `INSTALL.md`, a setup guide that AI agents can follow, plus `npm run init` and a Deploy to Cloudflare button.
 - Offline test suite (`npm test`), also run in CI.
 
 ### Changed
 - `ALLOWED_MAL_USER` controls who can sign in: one account, or `*` for anyone. Checked at login and on every request.
 - `redirect_uri` is restricted to Claude's callbacks and loopback addresses.
 - Invalid list updates return an error instead of being silently dropped, and empty updates are refused.
-- `CONTACT_EMAIL` is now configuration. `wrangler.toml` is gitignored; `wrangler.example.toml` is the template.
+- All settings, including `CONTACT_EMAIL`, are Worker secrets. `wrangler.toml` holds nothing personal, and the KV namespace is created on the first deploy.
 - Text shown on the OAuth error page is HTML-escaped.
 
 ## Unreleased
