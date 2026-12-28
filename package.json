@@ -6,12 +6,35 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "type-check": "tsc --noEmit",
-    "test": "wrangler deploy --dry-run --outdir dist -c wrangler.example.toml && node --test"
+    "test": "wrangler deploy --dry-run --outdir dist && node --test",
+    "init": "node scripts/init.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20250401.0",
     "typescript": "^5.8.3",
     "wrangler": "^4.10.0"
   },
-  "description": "MyAnimeList (MAL) MCP server for Cloudflare Workers"
+  "description": "MyAnimeList (MAL) MCP server for Cloudflare Workers",
+  "cloudflare": {
+    "bindings": {
+      "MAL_CLIENT_ID": {
+        "description": "From [myanimelist.net/apiconfig](https://myanimelist.net/apiconfig)"
+      },
+      "MAL_CLIENT_SECRET": {
+        "description": "From [myanimelist.net/apiconfig](https://myanimelist.net/apiconfig)"
+      },
+      "SESSION_SECRET": {
+        "description": "A long random value, 64 characters. Use a password generator."
+      },
+      "ALLOWED_MAL_USER": {
+        "description": "Your MyAnimeList username. Only this account can sign in."
+      },
+      "CONTACT_EMAIL": {
+        "description": "Your email, sent to MAL with each request so they can reach you."
+      },
+      "MAL_KV": {
+        "description": "Stores your sign-in sessions."
+      }
+    }
+  }
 }

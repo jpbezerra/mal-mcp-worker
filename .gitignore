@@ -4,5 +4,3 @@ node_modules/
 .env*
 .wrangler/
 dist/
-# Holds the owner's MAL username, contact email and KV IDs
-wrangler.toml

@@ -1,31 +1,30 @@
 # MyAnimeList MCP Server (MAL-MCP-Worker)
 
-An [MCP (Model Context Protocol)](https://modelcontextprotocol.io) server for [MyAnimeList](https://myanimelist.net). It lets Claude and other AI agents search anime and manga, manage your MAL list and read the forums through the official [MAL v2 API](https://myanimelist.net/apiconfig/references/api/v2). It runs on Cloudflare Workers' free tier and signs in with OAuth 2.0. Use the hosted server below or deploy your own.
+An [MCP (Model Context Protocol)](https://modelcontextprotocol.io) server for [MyAnimeList](https://myanimelist.net). It lets Claude and other AI agents search anime and manga, manage your MAL list and read the forums through the official [MAL v2 API](https://myanimelist.net/apiconfig/references/api/v2). It runs on Cloudflare Workers' free tier and signs in with OAuth 2.0. Everyone runs their own copy, so your tokens and limits stay in your account.
 
 > **Credit:** the original codebase was written by [Leander Thormodsrud Andersen](https://github.com/Leander-Andersen) in [mal-mcp-worker](https://github.com/Leander-Andersen/mal-mcp-worker). The architecture, OAuth proxy and core tools are their work. This is my improved version of it: I extended the API coverage, tightened the security and added access control.
 
-## Quick start
+## Install
 
-Add this URL as a custom connector in Claude and sign in with your MyAnimeList account:
+**With an AI agent** (Claude Code, Codex, Cursor…): paste this and it will guide you through the whole setup.
 
 ```
-https://mal-mcp-worker.mal-mcp-worker.workers.dev/mcp
+Install the MyAnimeList MCP server for me by following https://raw.githubusercontent.com/jpbezerra/mal-mcp-worker/main/INSTALL.md
 ```
 
-Or in Claude Code:
+**With one click:**
 
-```bash
-claude mcp add --transport http myanimelist https://mal-mcp-worker.mal-mcp-worker.workers.dev/mcp
-```
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/jpbezerra/mal-mcp-worker)
 
-**Privacy:** you only ever reach your own list. You sign in on MAL's site, so this server never sees your password. It does store your MAL username and access tokens in Cloudflare KV for up to 30 days after they were last renewed, or until the session is revoked. Requests pass through the server, and tool calls are not logged by its code. The hosted server is a free, best-effort service; if you prefer full control, [deploy your own](#setup).
+You need a free Cloudflare account and a MyAnimeList account. [INSTALL.md](INSTALL.md) has the full steps for both ways.
 
 **Supported clients:** Claude (web, desktop, mobile) and clients that use a localhost OAuth callback, such as Claude Code.
 
 ## What this version adds
 
 - **More of the MAL API:** rewatch/reread tracking, priority, tags and comments, personalized suggestions, forum reading, and pagination.
-- **Access control:** open the server to any MAL account or lock it to one with `ALLOWED_MAL_USER`.
+- **Access control:** only the MAL account in `ALLOWED_MAL_USER` can sign in (`*` allows any account).
+- **Guided setup:** an install guide written for AI agents, and one-click deploy.
 - **Tighter OAuth:** a strict `redirect_uri` allowlist, dynamic client registration and protected resource metadata.
 - **Tool annotations:** clients can tell read-only tools from destructive ones.
 - **Offline tests:** the login flow and tools are tested against a fake MAL API.
@@ -114,83 +113,11 @@ Sessions are stored in Cloudflare KV and expire after 30 days, after which you s
 
 ---
 
-## Setup
-
-### 1. Register a MAL OAuth App
-
-1. Log in at [myanimelist.net](https://myanimelist.net)
-2. Go to [myanimelist.net/apiconfig](https://myanimelist.net/apiconfig) → **Create ID**
-3. Fill in:
-   - App Name: anything you like
-   - App Type: **Web**
-   - App Redirect URL: `https://<your-worker>.workers.dev/auth/callback`
-4. Copy both the **Client ID** and **Client Secret**
-
-> You can add more redirect URIs later after you know your worker URL.
-
----
-
-### 2. Configure
-
-```bash
-git clone https://github.com/jpbezerra/mal-mcp-worker.git
-cd mal-mcp-worker
-npm install
-cp wrangler.example.toml wrangler.toml   # gitignored
-npx wrangler login
-npx wrangler kv namespace create MAL_KV
-npx wrangler kv namespace create MAL_KV --preview
-```
-
-In `wrangler.toml`, fill in the two KV IDs, `CONTACT_EMAIL` and `ALLOWED_MAL_USER` (your MAL username for a private server, `"*"` for anyone).
-
-### 3. Deploy
-
-```bash
-npm run deploy
-```
-
-### 4. Set Secrets
-
-```bash
-npx wrangler secret put MAL_CLIENT_ID
-npx wrangler secret put MAL_CLIENT_SECRET
-openssl rand -hex 32 | npx wrangler secret put SESSION_SECRET
-```
-
----
-
-### 5. Update MAL App Redirect URI
-
-Go back to [myanimelist.net/apiconfig](https://myanimelist.net/apiconfig) and make sure the redirect URI matches your deployed worker:
-
-```
-https://<your-worker>.workers.dev/auth/callback
-```
-
----
-
-## Connecting to Claude.ai
-
-1. Open [Claude.ai](https://claude.ai) → **Settings → Integrations → Add**
-2. Enter your Worker URL:
-   ```
-   https://<your-worker>.workers.dev/mcp
-   ```
-3. Claude will prompt you to sign in with your MAL account
-4. A login page opens → click **Sign in with MyAnimeList**
-5. Approve on MAL → you're connected. All 18 tools are now available.
-
-> **Sharing:** with `ALLOWED_MAL_USER = "*"`, anyone can connect with their own MAL account. Set a username to keep it private.
-
----
-
 ## Local Development
 
 ```bash
-cp wrangler.example.toml wrangler.toml
-cp .dev.vars.example .dev.vars
-# Fill in MAL_CLIENT_ID, MAL_CLIENT_SECRET, SESSION_SECRET in .dev.vars
+npm run init -- <mal-username> <contact-email>
+# Fill in MAL_CLIENT_ID and MAL_CLIENT_SECRET in .dev.vars
 
 npm run type-check
 npm test      # offline, uses a fake MAL API
