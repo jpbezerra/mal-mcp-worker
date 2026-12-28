@@ -2,17 +2,11 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.jpbezerra/mal-mcp-worker",
   "title": "MyAnimeList (MAL)",
-  "description": "MyAnimeList (MAL) server: search anime and manga, manage your list, suggestions, forum.",
+  "description": "Self-hosted MyAnimeList (MAL) server: anime, manga, your list, forum. Agents can install it.",
   "version": "3.0.0",
-  "websiteUrl": "https://github.com/jpbezerra/mal-mcp-worker#setup",
+  "websiteUrl": "https://github.com/jpbezerra/mal-mcp-worker/blob/main/INSTALL.md",
   "repository": {
     "url": "https://github.com/jpbezerra/mal-mcp-worker",
     "source": "github"
-  },
-  "remotes": [
-    {
-      "type": "streamable-http",
-      "url": "https://mal-mcp-worker.mal-mcp-worker.workers.dev/mcp"
-    }
-  ]
+  }
 }
