@@ -52,10 +52,12 @@ function isAllowedRedirectUri(uri: unknown): uri is string {
   }
 }
 
-// Fails closed: with ALLOWED_MAL_USER unset, nobody gets in.
+// ALLOWED_MAL_USER: "*" lets any MAL account in, a username restricts to that account.
+// Fails closed: when unset, nobody gets in.
 function isAllowedUser(username: string | undefined, env: AuthEnv): boolean {
   const allowed = env.ALLOWED_MAL_USER?.trim().toLowerCase();
-  return Boolean(allowed) && username?.toLowerCase() === allowed;
+  if (!allowed || !username) return false;
+  return allowed === "*" || username.toLowerCase() === allowed;
 }
 
 // --- PKCE helpers ---
@@ -404,14 +406,14 @@ function loginPage(malAuthUrl: string): string {
   <div class="card">
     <div class="blossom">🌸</div>
     <h1>Connect MyAnimeList</h1>
-    <p class="subtitle">Sign in with your MAL account to give Claude<br>access to your anime list.</p>
+    <p class="subtitle">Sign in with your MAL account to give Claude<br>access to your anime and manga lists.</p>
 
     <div class="perms">
       <div class="perms-label">This will allow Claude to</div>
-      <div class="perm"><span class="pip"></span> Read your anime list &amp; profile</div>
-      <div class="perm"><span class="pip"></span> Update watch status &amp; scores</div>
+      <div class="perm"><span class="pip"></span> Read your lists &amp; profile</div>
+      <div class="perm"><span class="pip"></span> Update status, scores, tags &amp; notes</div>
       <div class="perm"><span class="pip"></span> Set start &amp; completion dates</div>
-      <div class="perm"><span class="pip"></span> Add &amp; remove anime from your list</div>
+      <div class="perm"><span class="pip"></span> Add &amp; remove anime and manga</div>
     </div>
 
     <a href="${malAuthUrl}" class="btn">Sign in with MyAnimeList 🩷</a>

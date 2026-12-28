@@ -146,6 +146,17 @@ test("discovery metadata", async () => {
   assert.match(denied.headers.get("www-authenticate"), /oauth-protected-resource"/);
 });
 
+test('"*" lets anyone in, each with their own MAL session', async () => {
+  const env = newEnv({ ALLOWED_MAL_USER: "*" });
+  malUser = "Stranger";
+  const stranger = await login(env);
+  malUser = "Owner";
+  const owner = await login(env);
+  assert.notEqual(stranger, owner);
+  assert.equal((await mcp(env, stranger, "tools/list")).status, 200);
+  assert.equal((await mcp(env, stranger + "x", "tools/list")).status, 401);
+});
+
 test("only ALLOWED_MAL_USER can sign in", async () => {
   malUser = "Stranger";
   assert.equal((await callback(newEnv())).status, 403);

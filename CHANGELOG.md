@@ -15,7 +15,7 @@ Everything below this section is the original work of Leander Thormodsrud Anders
 - Offline test suite (`npm test`), also run in CI.
 
 ### Changed
-- Single-user server: only `ALLOWED_MAL_USER` can sign in, checked at login and on every request.
+- `ALLOWED_MAL_USER` controls who can sign in: one account, or `*` for anyone. Checked at login and on every request.
 - `redirect_uri` is restricted to Claude's callbacks and loopback addresses.
 - Invalid list updates return an error instead of being silently dropped, and empty updates are refused.
 - `CONTACT_EMAIL` is now configuration. `wrangler.toml` is gitignored; `wrangler.example.toml` is the template.
