@@ -8,17 +8,30 @@ An [MCP (Model Context Protocol)](https://modelcontextprotocol.io) server for [M
 
 ## Install
 
-**With an AI agent** (Claude Code, Codex, Cursor…): paste this and it will guide you through the whole setup.
+It takes about five minutes and is free. You need a Cloudflare account and a MyAnimeList account.
+
+**Easiest, with Claude Code:** install the plugin, then say "set up MyAnimeList".
+
+```
+/plugin install myanimelist-mcp --marketplace jpbezerra/mal-mcp-worker
+```
+
+**In a terminal:** one command guides you through everything.
+
+```bash
+git clone https://github.com/jpbezerra/mal-mcp-worker.git
+cd mal-mcp-worker && npm install && npm run setup
+```
+
+**With another AI agent:** paste this.
 
 ```
 Install the MyAnimeList MCP server for me by following https://raw.githubusercontent.com/jpbezerra/mal-mcp-worker/main/INSTALL.md
 ```
 
-**With one click:**
+**Without a terminal:** use the button and follow [INSTALL.md](INSTALL.md#without-a-terminal).
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/jpbezerra/mal-mcp-worker)
-
-You need a free Cloudflare account and a MyAnimeList account. [INSTALL.md](INSTALL.md) has the full steps for both ways.
 
 **Supported clients:** Claude (web, desktop, mobile) and clients that use a localhost OAuth callback, such as Claude Code.
 
@@ -147,8 +160,7 @@ Sessions are stored in Cloudflare KV and expire after 30 days, after which you s
 ## Local Development
 
 ```bash
-npm run init -- <mal-username> <contact-email>
-# Fill in MAL_CLIENT_ID and MAL_CLIENT_SECRET in .dev.vars
+cp .dev.vars.example .dev.vars   # fill it in, or run npm run setup
 
 npm run type-check
 npm test      # offline, uses a fake MAL API

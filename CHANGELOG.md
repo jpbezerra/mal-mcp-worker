@@ -1,5 +1,11 @@
 # Changelog
 
+## Next (jpbezerra)
+
+### Added
+- `npm run setup`: one guided command for the whole installation. Replaces `npm run init`.
+- A Claude plugin that guides the setup, installable from this repo.
+
 ## 0.1.0 (jpbezerra)
 
 First release of this version, based on 2.0.1 of the original project. Everything below this section is the original work of Leander Thormodsrud Andersen.
