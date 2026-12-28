@@ -1,5 +1,6 @@
 // Modified from Leander-Andersen/mal-mcp-worker (Apache-2.0); see CHANGELOG.md.
 import { MalClient } from "./mal.js";
+import type { History } from "./history.js";
 import { TOOL_DEFINITIONS, callTool } from "./tools.js";
 import { VERSION } from "./version.js";
 
@@ -43,7 +44,8 @@ interface ToolCallParams {
 export async function handleMcp(
   request: Request,
   mal: MalClient,
-  isAuthenticated: boolean,
+  history: History,
+  tenrai: DurableObjectNamespace,
   baseUrl: string
 ): Promise<Response> {
   let message: JsonRpcRequest;
@@ -71,7 +73,7 @@ export async function handleMcp(
           capabilities: { tools: {} },
           serverInfo: { name: "mal-mcp-worker", version: VERSION },
           instructions:
-            "MyAnimeList v2 tools for the signed-in user. Updating tags or comments replaces the old value, so read the entry first. Sign in at " +
+            "MyAnimeList v2 tools for the signed-in user. Updating tags or comments replaces the old value, so read the entry first. Every list change is backed up and can be reversed with mal_undo_change. Sign in at " +
             baseUrl +
             "/oauth/authorize.",
         },
@@ -98,7 +100,7 @@ export async function handleMcp(
     const toolArgs = params?.arguments ?? {};
 
     try {
-      const text = await callTool(toolName, toolArgs, mal, isAuthenticated);
+      const text = await callTool(toolName, toolArgs, mal, history, tenrai);
       return sseResponse({
         jsonrpc: "2.0",
         id,

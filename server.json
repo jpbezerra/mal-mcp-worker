@@ -3,7 +3,7 @@
   "name": "io.github.jpbezerra/mal-mcp-worker",
   "title": "MyAnimeList (MAL)",
   "description": "Self-hosted MyAnimeList (MAL) server: anime, manga, your list, forum. Agents can install it.",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "websiteUrl": "https://github.com/jpbezerra/mal-mcp-worker/blob/main/INSTALL.md",
   "repository": {
     "url": "https://github.com/jpbezerra/mal-mcp-worker",

@@ -11,3 +11,12 @@ directory = "public"
 # No ID on purpose: Wrangler creates the namespace on the first deploy and reuses it later.
 [[kv_namespaces]]
 binding = "MAL_KV"
+
+# Queue and cache for the Tenrai API
+[[durable_objects.bindings]]
+name = "TENRAI"
+class_name = "Tenrai"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Tenrai"]

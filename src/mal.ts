@@ -140,6 +140,17 @@ export interface ListStatus {
   comments?: string;
 }
 
+export type MediaKind = "anime" | "manga";
+
+// A list entry with everything needed to restore it.
+export type FullListStatus = ListStatus &
+  MangaListStatus & { tags: string[]; comments: string; updated_at?: string };
+
+export interface ListEntry {
+  title: string;
+  status: FullListStatus | null; // null: not on the list
+}
+
 export interface MalListResponse {
   data: Array<{ node: MalAnime; list_status?: ListStatus }>;
   paging?: { next?: string };
@@ -428,21 +439,35 @@ export class MalClient {
   }
 
   async updateListStatus(
-    kind: "anime" | "manga",
+    kind: MediaKind,
     id: number,
     updates: Record<string, string | number | boolean>
   ): Promise<ListStatus & MangaListStatus> {
     const body = new URLSearchParams();
     for (const [key, value] of Object.entries(updates)) body.set(key, String(value));
-    // An empty PATCH would still add the title to the list.
-    if (body.size === 0) throw new Error("Nothing to update: pass at least one field to change.");
     return this.mutate("PATCH", `${MAL_BASE}/${kind}/${id}/my_list_status`, body) as Promise<
       ListStatus & MangaListStatus
     >;
   }
 
-  async deleteAnimeFromList(id: number): Promise<void> {
-    await this.mutate("DELETE", `${MAL_BASE}/anime/${id}/my_list_status`);
+  async deleteFromList(kind: MediaKind, id: number): Promise<void> {
+    await this.mutate("DELETE", `${MAL_BASE}/${kind}/${id}/my_list_status`);
+  }
+
+  // Throws if MAL leaves out a field, so a partial entry is never taken for a full one.
+  // Dates are the exception: MAL omits them when they are not set.
+  async getListEntry(kind: MediaKind, id: number): Promise<ListEntry> {
+    const fields = kind === "anime" ? ANIME_STATUS_FIELDS : MANGA_STATUS_FIELDS;
+    const res = (await this.request(`/${kind}/${id}`, {
+      fields: `my_list_status{${fields}}`,
+    })) as { title: string; my_list_status?: FullListStatus };
+    const status = res.my_list_status;
+    if (!status) return { title: res.title, status: null };
+    const missing = fields
+      .split(",")
+      .filter((f) => !f.endsWith("_date") && status[f as keyof FullListStatus] === undefined);
+    if (missing.length) throw new Error(`MAL did not return: ${missing.join(", ")}`);
+    return { title: res.title, status };
   }
 
   async getMyProfile(): Promise<MalUserProfile> {
@@ -540,10 +565,6 @@ export class MalClient {
     allItems.sort((a, b) => a.node.title.localeCompare(b.node.title));
 
     return { data: allItems };
-  }
-
-  async deleteMangaFromList(id: number): Promise<void> {
-    await this.mutate("DELETE", `${MAL_BASE}/manga/${id}/my_list_status`);
   }
 
   async getSuggestions(limit = 10, offset = 0): Promise<MalListResponse> {

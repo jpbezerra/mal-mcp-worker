@@ -25,6 +25,8 @@ You need a free Cloudflare account and a MyAnimeList account. [INSTALL.md](INSTA
 ## What this version adds
 
 - **More of the MAL API:** rewatch/reread tracking, priority, tags and comments, personalized suggestions, forum reading, and pagination.
+- **Community data:** reviews, characters, people, studios, news, episodes, videos, recommendations and airing schedule.
+- **Undo:** every list change is backed up first and can be reversed.
 - **Access control:** only the MAL account in `ALLOWED_MAL_USER` can sign in (`*` allows any account).
 - **Guided setup:** an install guide written for AI agents, and one-click deploy.
 - **Tighter OAuth:** a strict `redirect_uri` allowlist, dynamic client registration and protected resource metadata.
@@ -80,6 +82,33 @@ Covers manga, light novels, novels, manhwa, manhua, one-shots and doujinshi — 
 | `mal_get_forum_topic` | Posts in a topic | `topic_id` |
 | `mal_get_my_profile` | Your MAL profile and anime statistics | — |
 
+### Read — Community & Catalogue (via Tenrai)
+
+These use [Tenrai](https://tenrai.org), a free, unofficial API for public MyAnimeList data. Your MAL token and username are never sent to it. Requests are queued to respect its limits (4 per second, 120 per minute) and cached for an hour.
+
+| Tool | Description | Required Params |
+|------|-------------|-----------------|
+| `mal_get_reviews` | Reviews of an anime or manga, or written by a user | `id` or `username` |
+| `mal_get_recommendations` | Titles recommended for an anime or manga, or by a user | `id` or `username` |
+| `mal_get_characters` | Characters of an anime or manga, with voice actors | `id` |
+| `mal_get_character` | Search characters, or get one in full | `id` or `query` |
+| `mal_get_person` | Search voice actors, staff and authors, or get one in full | `id` or `query` |
+| `mal_get_staff` | Staff of an anime, filterable by position | `id` |
+| `mal_get_studio` | Search studios, or get one with its most popular anime | `id` or `query` |
+| `mal_get_news` | Latest news, by text or by title | — |
+| `mal_get_episodes` | Episodes with air dates, scores and filler flags | `id` |
+| `mal_get_videos` | Trailers, music videos and episode pages | `id` |
+| `mal_get_schedule` | Airing schedule by day, in your time zone | — |
+
+### Change history
+
+Before every update or delete, the full entry (including tags and comments) is saved to your own Cloudflare KV. If it can't be saved, nothing is changed.
+
+| Tool | Description | Required Params |
+|------|-------------|-----------------|
+| `mal_list_changes` | Changes made through this server, with the state before each one | — |
+| `mal_undo_change` | Restore an entry to its state before a change | `change_id` |
+
 ### Write
 
 | Tool | Description | Required Params |
@@ -89,7 +118,7 @@ Covers manga, light novels, novels, manhwa, manhua, one-shots and doujinshi — 
 | `mal_update_manga_status` | Update status, score, chapters/volumes read, dates, rereads, priority, tags, comments | `manga_id` |
 | `mal_delete_manga_from_list` | Remove a manga from your list | `manga_id` |
 
-> **Notes:** Search, ranking, seasonal, suggestion and forum topic tools accept `offset` for pagination. Updating `tags` or `comments` replaces the old value. MAL has no seasonal chart for manga, and its profile endpoint only exposes anime statistics — so there is no `mal_get_seasonal` or manga-statistics equivalent.
+> **Notes:** MAL's API can only write to your list. Posting reviews or forum messages, editing favorites or your profile, sending messages and adding friends are not possible through it. Tenrai has no user data such as favorites, friends, clubs or history. Search, ranking, seasonal, suggestion and forum topic tools accept `offset` for pagination. Updating `tags` or `comments` replaces the old value. MAL has no seasonal chart for manga, and its profile endpoint only exposes anime statistics — so there is no `mal_get_seasonal` or manga-statistics equivalent.
 
 ---
 
@@ -129,7 +158,7 @@ npm run dev   # starts at http://localhost:8787
 Test the OAuth flow manually:
 
 ```bash
-# Health check (should show version 3.0.0)
+# Health check (should show version 3.1.0)
 curl http://localhost:8787/
 
 # OAuth metadata discovery
@@ -161,6 +190,8 @@ src/kv.ts       — Typed Cloudflare KV helpers (sessions, PKCE state, auth code
 src/mcp.ts      — MCP/JSON-RPC protocol (initialize, tools/list, tools/call)
 src/tools.ts    — Tool definitions + dispatch + response formatting
 src/mal.ts      — MAL v2 API client (read + write, Bearer token support)
+src/tenrai.ts   — Tenrai tools, request queue and cache (Durable Object)
+src/history.ts  — List change backups and undo
 src/version.ts  — Version constant
 ```
 
