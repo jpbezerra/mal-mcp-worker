@@ -1,3 +1,5 @@
+<img src="public/logo.png" alt="" width="80">
+
 # MyAnimeList MCP Server (MAL-MCP-Worker)
 
 An [MCP (Model Context Protocol)](https://modelcontextprotocol.io) server for [MyAnimeList](https://myanimelist.net). It lets Claude and other AI agents search anime and manga, manage your MAL list and read the forums through the official [MAL v2 API](https://myanimelist.net/apiconfig/references/api/v2). It runs on Cloudflare Workers' free tier and signs in with OAuth 2.0. Everyone runs their own copy, so your tokens and limits stay in your account.
