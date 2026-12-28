@@ -1,5 +1,26 @@
 # Changelog
 
+## 3.0.0 (jpbezerra)
+
+Everything below this section is the original work of Leander Thormodsrud Andersen.
+
+### Added
+- Anime list fields: `is_rewatching`, `num_times_rewatched`, `rewatch_value`, `priority`, `tags`, `comments`.
+- Manga list fields: `is_rereading`, `num_times_reread`, `reread_value`, `priority`, `tags`, `comments`.
+- These fields also appear when reading lists, and `mal_get_anime` / `mal_get_manga` show your own list entry.
+- Tools: `mal_get_suggestions`, `mal_get_forum_boards`, `mal_search_forum_topics`, `mal_get_forum_topic`.
+- `offset` pagination on search, rankings and the seasonal chart, with a hint for the next page.
+- Dynamic client registration (`/oauth/register`) and `/.well-known/oauth-protected-resource`.
+- `readOnlyHint` / `destructiveHint` tool annotations.
+- Offline test suite (`npm test`), also run in CI.
+
+### Changed
+- Single-user server: only `ALLOWED_MAL_USER` can sign in, checked at login and on every request.
+- `redirect_uri` is restricted to Claude's callbacks and loopback addresses.
+- Invalid list updates return an error instead of being silently dropped, and empty updates are refused.
+- `CONTACT_EMAIL` is now configuration. `wrangler.toml` is gitignored; `wrangler.example.toml` is the template.
+- Text shown on the OAuth error page is HTML-escaped.
+
 ## Unreleased
 
 ### Fixed

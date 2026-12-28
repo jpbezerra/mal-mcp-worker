@@ -1,15 +1,17 @@
 {
   "name": "mal-mcp-worker",
-  "version": "2.0.1",
+  "version": "3.0.0",
   "private": true,
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "type-check": "tsc --noEmit"
+    "type-check": "tsc --noEmit",
+    "test": "wrangler deploy --dry-run --outdir dist -c wrangler.example.toml && node --test"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20250401.0",
     "typescript": "^5.8.3",
     "wrangler": "^4.10.0"
-  }
+  },
+  "description": "Self-hosted MyAnimeList (MAL) MCP server for Cloudflare Workers"
 }

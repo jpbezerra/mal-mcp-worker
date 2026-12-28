@@ -1,3 +1,4 @@
+// Modified from Leander-Andersen/mal-mcp-worker (Apache-2.0); see CHANGELOG.md.
 import {
   SessionData,
   PkceData,
@@ -11,13 +12,14 @@ import {
   putCode,
   getAndDeleteCode,
 } from "./kv.js";
-import { CONTACT_EMAIL } from "./version.js";
 
 // Minimal env shape needed by auth handlers — avoids circular import with index.ts
 interface AuthEnv {
   MAL_CLIENT_ID: string;
   MAL_CLIENT_SECRET: string;
   SESSION_SECRET: string;
+  ALLOWED_MAL_USER: string;
+  CONTACT_EMAIL: string;
   MAL_KV: KVNamespace;
 }
 
@@ -30,6 +32,31 @@ const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Accept, Mcp-Session-Id, Authorization",
 };
+
+// --- Access rules ---
+
+const CLAUDE_REDIRECT_URIS = new Set([
+  "https://claude.ai/api/mcp/auth_callback",
+  "https://claude.com/api/mcp/auth_callback",
+]);
+
+// Claude's callbacks (exact match) or a loopback address on any port and path.
+function isAllowedRedirectUri(uri: unknown): uri is string {
+  if (typeof uri !== "string") return false;
+  if (CLAUDE_REDIRECT_URIS.has(uri)) return true;
+  try {
+    const { protocol, hostname } = new URL(uri);
+    return protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(hostname);
+  } catch {
+    return false;
+  }
+}
+
+// Fails closed: with ALLOWED_MAL_USER unset, nobody gets in.
+function isAllowedUser(username: string | undefined, env: AuthEnv): boolean {
+  const allowed = env.ALLOWED_MAL_USER?.trim().toLowerCase();
+  return Boolean(allowed) && username?.toLowerCase() === allowed;
+}
 
 // --- PKCE helpers ---
 
@@ -98,12 +125,59 @@ export function handleOAuthMetadata(request: Request): Response {
       authorization_endpoint: `${baseUrl}/oauth/authorize`,
       token_endpoint: `${baseUrl}/oauth/token`,
       revocation_endpoint: `${baseUrl}/oauth/revoke`,
+      registration_endpoint: `${baseUrl}/oauth/register`,
       response_types_supported: ["code"],
       grant_types_supported: ["authorization_code"],
       code_challenge_methods_supported: ["S256", "plain"],
       token_endpoint_auth_methods_supported: ["none"],
     },
     { headers: CORS_HEADERS }
+  );
+}
+
+// --- Protected resource metadata (RFC 9728) ---
+
+export function handleProtectedResourceMetadata(request: Request): Response {
+  const baseUrl = new URL(request.url).origin;
+  return Response.json(
+    {
+      resource: `${baseUrl}/mcp`,
+      authorization_servers: [baseUrl],
+      bearer_methods_supported: ["header"],
+    },
+    { headers: CORS_HEADERS }
+  );
+}
+
+// --- Dynamic client registration (RFC 7591) ---
+
+// Stateless: the client_id is not stored or checked later. Clients are public
+// (no secret), so access is enforced by the redirect_uri and user allowlists.
+export async function handleRegister(request: Request): Promise<Response> {
+  const body = (await request.json().catch(() => null)) as {
+    redirect_uris?: unknown;
+    client_name?: unknown;
+  } | null;
+  const redirectUris = body?.redirect_uris;
+
+  if (!Array.isArray(redirectUris) || !redirectUris.length || !redirectUris.every(isAllowedRedirectUri)) {
+    return Response.json(
+      { error: "invalid_redirect_uri", error_description: "redirect_uris missing or not allowed" },
+      { status: 400, headers: CORS_HEADERS }
+    );
+  }
+
+  return Response.json(
+    {
+      client_id: crypto.randomUUID(),
+      client_id_issued_at: Math.floor(Date.now() / 1000),
+      ...(typeof body?.client_name === "string" && { client_name: body.client_name }),
+      redirect_uris: redirectUris,
+      grant_types: ["authorization_code"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    },
+    { status: 201, headers: { ...CORS_HEADERS, "Cache-Control": "no-store" } }
   );
 }
 
@@ -122,6 +196,11 @@ export async function handleAuthorize(request: Request, env: AuthEnv): Promise<R
 
   if (!redirectUri || !codeChallenge) {
     return new Response("Missing required parameters: redirect_uri, code_challenge", { status: 400 });
+  }
+
+  // Must run before anything redirects to redirectUri.
+  if (!isAllowedRedirectUri(redirectUri)) {
+    return new Response("redirect_uri not allowed", { status: 400 });
   }
 
   if (responseType !== "code") {
@@ -366,10 +445,11 @@ function loginPage(malAuthUrl: string): string {
 
 // --- Callback endpoint ---
 
-function errorPage(message: string): Response {
+function errorPage(message: string, status = 400): Response {
+  const safe = message.replace(/&/g, "&amp;").replace(/</g, "&lt;");
   return new Response(
-    `<!DOCTYPE html><html><head><title>Auth Error</title></head><body><h2>Authentication Error</h2><p>${message}</p><p>Please close this tab and try again.</p></body></html>`,
-    { status: 400, headers: { "Content-Type": "text/html" } }
+    `<!DOCTYPE html><html><head><title>Auth Error</title></head><body><h2>Authentication Error</h2><p>${safe}</p><p>Please close this tab and try again.</p></body></html>`,
+    { status, headers: { "Content-Type": "text/html; charset=utf-8" } }
   );
 }
 
@@ -392,7 +472,7 @@ export async function handleCallback(request: Request, env: AuthEnv): Promise<Re
   // Exchange authorization code with MAL
   const tokenRes = await fetch(MAL_TOKEN_URL, {
     method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded", From: CONTACT_EMAIL },
+    headers: { "Content-Type": "application/x-www-form-urlencoded", From: env.CONTACT_EMAIL },
     body: new URLSearchParams({
       grant_type: "authorization_code",
       client_id: env.MAL_CLIENT_ID,
@@ -416,11 +496,15 @@ export async function handleCallback(request: Request, env: AuthEnv): Promise<Re
 
   // Fetch MAL username to store with the session
   const profileRes = await fetch(`${MAL_API_BASE}/users/@me`, {
-    headers: { Authorization: `Bearer ${tokenData.access_token}`, From: CONTACT_EMAIL },
+    headers: { Authorization: `Bearer ${tokenData.access_token}`, From: env.CONTACT_EMAIL },
   });
-  const profileData = profileRes.ok
-    ? ((await profileRes.json()) as { name: string })
-    : { name: "unknown" };
+  if (!profileRes.ok) {
+    return errorPage(`Could not read your MAL profile (${profileRes.status}).`);
+  }
+  const profileData = (await profileRes.json()) as { name: string };
+  if (!isAllowedUser(profileData.name, env)) {
+    return errorPage("This MAL account is not allowed to use this server.", 403);
+  }
 
   // Persist the session
   const sessionId = crypto.randomUUID();
@@ -528,7 +612,8 @@ export async function resolveSession(request: Request, env: AuthEnv): Promise<Se
   if (!sessionId) return null;
 
   const session = await getSession(env.MAL_KV, sessionId);
-  if (!session) return null;
+  // Re-checked on every request, so changing ALLOWED_MAL_USER cuts off old sessions.
+  if (!session || !isAllowedUser(session.mal_username, env)) return null;
 
   // Auto-refresh if the MAL access token expires within 60 seconds
   if (session.mal_token_expires_at < Math.floor(Date.now() / 1000) + 60) {
@@ -545,7 +630,7 @@ async function refreshMalToken(
 ): Promise<SessionData> {
   const res = await fetch(MAL_TOKEN_URL, {
     method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded", From: CONTACT_EMAIL },
+    headers: { "Content-Type": "application/x-www-form-urlencoded", From: env.CONTACT_EMAIL },
     body: new URLSearchParams({
       grant_type: "refresh_token",
       refresh_token: session.mal_refresh_token,

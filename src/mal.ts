@@ -1,4 +1,4 @@
-import { CONTACT_EMAIL } from "./version.js";
+// Modified from Leander-Andersen/mal-mcp-worker (Apache-2.0); see CHANGELOG.md.
 
 const MAL_BASE = "https://api.myanimelist.net/v2";
 
@@ -9,6 +9,12 @@ const LIST_FIELDS =
 // small and avoid MAL silently truncating results on large lists.
 const USER_LIST_FIELDS =
   "id,title,mean,num_episodes,status,media_type,main_picture";
+
+const ANIME_STATUS_FIELDS =
+  "status,score,num_episodes_watched,start_date,finish_date,is_rewatching,num_times_rewatched,rewatch_value,priority,tags,comments";
+
+const MANGA_STATUS_FIELDS =
+  "status,score,num_volumes_read,num_chapters_read,start_date,finish_date,is_rereading,num_times_reread,reread_value,priority,tags,comments";
 
 const DETAIL_FIELDS = [
   "id",
@@ -27,6 +33,7 @@ const DETAIL_FIELDS = [
   "source",
   "rating",
   "broadcast",
+  `my_list_status{${ANIME_STATUS_FIELDS}}`,
 ].join(",");
 
 const MANGA_LIST_FIELDS =
@@ -54,6 +61,7 @@ const MANGA_DETAIL_FIELDS = [
   "main_picture",
   "source",
   "serialization",
+  `my_list_status{${MANGA_STATUS_FIELDS}}`,
 ].join(",");
 
 const VALID_RANKING_TYPES = new Set([
@@ -115,6 +123,7 @@ export interface MalAnime {
   source?: string;
   rating?: string;
   broadcast?: { day_of_week?: string; start_time?: string };
+  my_list_status?: ListStatus;
 }
 
 export interface ListStatus {
@@ -123,19 +132,17 @@ export interface ListStatus {
   num_episodes_watched?: number;
   start_date?: string;
   finish_date?: string;
+  is_rewatching?: boolean;
+  num_times_rewatched?: number;
+  rewatch_value?: number;
+  priority?: number;
+  tags?: string[];
+  comments?: string;
 }
 
 export interface MalListResponse {
   data: Array<{ node: MalAnime; list_status?: ListStatus }>;
   paging?: { next?: string };
-}
-
-export interface ListStatusResponse {
-  status: string;
-  score: number;
-  num_episodes_watched: number;
-  is_rewatching: boolean;
-  updated_at: string;
 }
 
 export interface MalUserProfile {
@@ -173,6 +180,7 @@ export interface MalManga {
   popularity?: number;
   source?: string;
   serialization?: Array<{ node: { id?: number; name: string } }>;
+  my_list_status?: MangaListStatus;
 }
 
 export interface MangaListStatus {
@@ -182,6 +190,12 @@ export interface MangaListStatus {
   num_chapters_read?: number;
   start_date?: string;
   finish_date?: string;
+  is_rereading?: boolean;
+  num_times_reread?: number;
+  reread_value?: number;
+  priority?: number;
+  tags?: string[];
+  comments?: string;
 }
 
 export interface MangaListResponse {
@@ -189,25 +203,63 @@ export interface MangaListResponse {
   paging?: { next?: string };
 }
 
-export interface MangaListStatusResponse {
-  status: string;
-  score: number;
-  num_volumes_read: number;
-  num_chapters_read: number;
-  is_rereading: boolean;
-  updated_at: string;
+export interface ForumBoards {
+  categories: Array<{
+    title: string;
+    boards: Array<{
+      id: number;
+      title: string;
+      description?: string;
+      subboards?: Array<{ id: number; title: string }>;
+    }>;
+  }>;
+}
+
+export interface ForumTopics {
+  data: Array<{
+    id: number;
+    title: string;
+    created_at?: string;
+    created_by?: { name: string };
+    number_of_posts?: number;
+    last_post_created_at?: string;
+    is_locked?: boolean;
+  }>;
+  paging?: { next?: string };
+}
+
+export interface ForumTopicDetail {
+  data: {
+    title: string;
+    posts: Array<{
+      number: number;
+      created_at?: string;
+      created_by?: { name: string };
+      body?: string;
+    }>;
+  };
+  paging?: { next?: string };
+}
+
+function pageParams(limit: number, offset: number): { limit: string; offset: string } {
+  return {
+    limit: String(Math.min(Math.max(1, limit), 100)),
+    offset: String(Math.max(0, offset)),
+  };
 }
 
 export class MalClient {
   constructor(
     private readonly clientId: string,
+    // Sent as `From` so MAL can reach the operator if traffic looks like abuse.
+    private readonly contactEmail: string,
     private readonly accessToken?: string
   ) {}
 
   private async fetchUrl(url: string): Promise<unknown> {
     const headers: Record<string, string> = this.accessToken
-      ? { Authorization: `Bearer ${this.accessToken}`, From: CONTACT_EMAIL }
-      : { "X-MAL-Client-ID": this.clientId, From: CONTACT_EMAIL };
+      ? { Authorization: `Bearer ${this.accessToken}`, From: this.contactEmail }
+      : { "X-MAL-Client-ID": this.clientId, From: this.contactEmail };
 
     const response = await fetch(url, { headers });
 
@@ -237,7 +289,7 @@ export class MalClient {
     }
     const init: RequestInit = {
       method,
-      headers: { Authorization: `Bearer ${this.accessToken}`, From: CONTACT_EMAIL },
+      headers: { Authorization: `Bearer ${this.accessToken}`, From: this.contactEmail },
     };
     if (body) {
       (init.headers as Record<string, string>)["Content-Type"] = "application/x-www-form-urlencoded";
@@ -263,10 +315,10 @@ export class MalClient {
     return this.fetchUrl(url.toString());
   }
 
-  async searchAnime(query: string, limit = 10): Promise<MalListResponse> {
+  async searchAnime(query: string, limit = 10, offset = 0): Promise<MalListResponse> {
     return this.request("/anime", {
       q: query,
-      limit: String(Math.min(Math.max(1, limit), 100)),
+      ...pageParams(limit, offset),
       fields: LIST_FIELDS,
       nsfw: "true",
     }) as Promise<MalListResponse>;
@@ -290,7 +342,7 @@ export class MalClient {
     return results;
   }
 
-  async getRankings(rankingType = "all", limit = 10): Promise<MalListResponse> {
+  async getRankings(rankingType = "all", limit = 10, offset = 0): Promise<MalListResponse> {
     if (!VALID_RANKING_TYPES.has(rankingType)) {
       throw new Error(
         `Invalid ranking_type "${rankingType}". Valid values: ${[...VALID_RANKING_TYPES].join(", ")}`
@@ -298,7 +350,7 @@ export class MalClient {
     }
     return this.request("/anime/ranking", {
       ranking_type: rankingType,
-      limit: String(Math.min(Math.max(1, limit), 100)),
+      ...pageParams(limit, offset),
       fields: LIST_FIELDS,
       nsfw: "true",
     }) as Promise<MalListResponse>;
@@ -307,7 +359,8 @@ export class MalClient {
   async getSeasonal(
     year: number,
     season: string,
-    limit = 10
+    limit = 10,
+    offset = 0
   ): Promise<MalListResponse> {
     if (!VALID_SEASONS.has(season)) {
       throw new Error(
@@ -315,7 +368,7 @@ export class MalClient {
       );
     }
     return this.request(`/anime/season/${year}/${season}`, {
-      limit: String(Math.min(Math.max(1, limit), 100)),
+      ...pageParams(limit, offset),
       fields: LIST_FIELDS,
       sort: "anime_score",
       nsfw: "true",
@@ -334,7 +387,7 @@ export class MalClient {
       );
     }
 
-    const fields = `${USER_LIST_FIELDS},list_status{status,score,num_episodes_watched,start_date,finish_date}`;
+    const fields = `${USER_LIST_FIELDS},list_status{${ANIME_STATUS_FIELDS}}`;
     const path = `/users/${encodeURIComponent(username)}/animelist`;
 
     if (!fetchAll) {
@@ -374,19 +427,18 @@ export class MalClient {
     return { data: allItems };
   }
 
-  async updateAnimeListStatus(
+  async updateListStatus(
+    kind: "anime" | "manga",
     id: number,
-    updates: { status?: string; score?: number; num_watched_episodes?: number; start_date?: string; finish_date?: string }
-  ): Promise<ListStatusResponse> {
+    updates: Record<string, string | number | boolean>
+  ): Promise<ListStatus & MangaListStatus> {
     const body = new URLSearchParams();
-    if (updates.status !== undefined) body.set("status", updates.status);
-    if (updates.score !== undefined) body.set("score", String(updates.score));
-    if (updates.num_watched_episodes !== undefined) {
-      body.set("num_watched_episodes", String(updates.num_watched_episodes));
-    }
-    if (updates.start_date !== undefined) body.set("start_date", updates.start_date);
-    if (updates.finish_date !== undefined) body.set("finish_date", updates.finish_date);
-    return this.mutate("PATCH", `${MAL_BASE}/anime/${id}/my_list_status`, body) as Promise<ListStatusResponse>;
+    for (const [key, value] of Object.entries(updates)) body.set(key, String(value));
+    // An empty PATCH would still add the title to the list.
+    if (body.size === 0) throw new Error("Nothing to update: pass at least one field to change.");
+    return this.mutate("PATCH", `${MAL_BASE}/${kind}/${id}/my_list_status`, body) as Promise<
+      ListStatus & MangaListStatus
+    >;
   }
 
   async deleteAnimeFromList(id: number): Promise<void> {
@@ -397,10 +449,10 @@ export class MalClient {
     return this.request("/users/@me", { fields: "anime_statistics" }) as Promise<MalUserProfile>;
   }
 
-  async searchManga(query: string, limit = 10): Promise<MangaListResponse> {
+  async searchManga(query: string, limit = 10, offset = 0): Promise<MangaListResponse> {
     return this.request("/manga", {
       q: query,
-      limit: String(Math.min(Math.max(1, limit), 100)),
+      ...pageParams(limit, offset),
       fields: MANGA_LIST_FIELDS,
       nsfw: "true",
     }) as Promise<MangaListResponse>;
@@ -424,7 +476,7 @@ export class MalClient {
     return results;
   }
 
-  async getMangaRankings(rankingType = "all", limit = 10): Promise<MangaListResponse> {
+  async getMangaRankings(rankingType = "all", limit = 10, offset = 0): Promise<MangaListResponse> {
     if (!VALID_MANGA_RANKING_TYPES.has(rankingType)) {
       throw new Error(
         `Invalid ranking_type "${rankingType}". Valid values: ${[...VALID_MANGA_RANKING_TYPES].join(", ")}`
@@ -432,7 +484,7 @@ export class MalClient {
     }
     return this.request("/manga/ranking", {
       ranking_type: rankingType,
-      limit: String(Math.min(Math.max(1, limit), 100)),
+      ...pageParams(limit, offset),
       fields: MANGA_LIST_FIELDS,
       nsfw: "true",
     }) as Promise<MangaListResponse>;
@@ -450,7 +502,7 @@ export class MalClient {
       );
     }
 
-    const fields = `${MANGA_USER_LIST_FIELDS},list_status{status,score,num_volumes_read,num_chapters_read,start_date,finish_date}`;
+    const fields = `${MANGA_USER_LIST_FIELDS},list_status{${MANGA_STATUS_FIELDS}}`;
     const path = `/users/${encodeURIComponent(username)}/mangalist`;
 
     if (!fetchAll) {
@@ -490,25 +542,34 @@ export class MalClient {
     return { data: allItems };
   }
 
-  async updateMangaListStatus(
-    id: number,
-    updates: { status?: string; score?: number; num_volumes_read?: number; num_chapters_read?: number; start_date?: string; finish_date?: string }
-  ): Promise<MangaListStatusResponse> {
-    const body = new URLSearchParams();
-    if (updates.status !== undefined) body.set("status", updates.status);
-    if (updates.score !== undefined) body.set("score", String(updates.score));
-    if (updates.num_volumes_read !== undefined) {
-      body.set("num_volumes_read", String(updates.num_volumes_read));
-    }
-    if (updates.num_chapters_read !== undefined) {
-      body.set("num_chapters_read", String(updates.num_chapters_read));
-    }
-    if (updates.start_date !== undefined) body.set("start_date", updates.start_date);
-    if (updates.finish_date !== undefined) body.set("finish_date", updates.finish_date);
-    return this.mutate("PATCH", `${MAL_BASE}/manga/${id}/my_list_status`, body) as Promise<MangaListStatusResponse>;
-  }
-
   async deleteMangaFromList(id: number): Promise<void> {
     await this.mutate("DELETE", `${MAL_BASE}/manga/${id}/my_list_status`);
+  }
+
+  async getSuggestions(limit = 10, offset = 0): Promise<MalListResponse> {
+    return this.request("/anime/suggestions", {
+      ...pageParams(limit, offset),
+      fields: LIST_FIELDS,
+    }) as Promise<MalListResponse>;
+  }
+
+  async getForumBoards(): Promise<ForumBoards> {
+    return this.request("/forum/boards", {}) as Promise<ForumBoards>;
+  }
+
+  async getForumTopics(
+    filters: Record<string, string>,
+    limit = 20,
+    offset = 0
+  ): Promise<ForumTopics> {
+    return this.request("/forum/topics", {
+      ...filters,
+      ...pageParams(limit, offset),
+      sort: "recent",
+    }) as Promise<ForumTopics>;
+  }
+
+  async getForumTopic(id: number, limit = 20, offset = 0): Promise<ForumTopicDetail> {
+    return this.request(`/forum/topic/${id}`, pageParams(limit, offset)) as Promise<ForumTopicDetail>;
   }
 }
