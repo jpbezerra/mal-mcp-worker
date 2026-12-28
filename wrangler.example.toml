@@ -8,7 +8,8 @@ compatibility_date = "2026-04-02"
 # For local dev, copy .dev.vars.example to .dev.vars instead.
 
 [vars]
-# The only MAL account allowed to sign in. Nobody can sign in while it is empty.
+# Who can sign in: a MAL username for a private server, or "*" for any MAL account
+# (each person only reaches their own list). Nobody can sign in while it is empty.
 ALLOWED_MAL_USER = ""
 # Sent as the `From` header so MAL can reach you about your traffic.
 CONTACT_EMAIL = "you@example.com"

@@ -1,13 +1,31 @@
 # MyAnimeList MCP Server (MAL-MCP-Worker)
 
-A self-hosted, single-user [MCP (Model Context Protocol)](https://modelcontextprotocol.io) server for [MyAnimeList](https://myanimelist.net). It lets Claude and other AI agents search anime and manga, manage your MAL list and read the forums through the official [MAL v2 API](https://myanimelist.net/apiconfig/references/api/v2). It runs on Cloudflare Workers' free tier and signs in with OAuth 2.0.
+An [MCP (Model Context Protocol)](https://modelcontextprotocol.io) server for [MyAnimeList](https://myanimelist.net). It lets Claude and other AI agents search anime and manga, manage your MAL list and read the forums through the official [MAL v2 API](https://myanimelist.net/apiconfig/references/api/v2). It runs on Cloudflare Workers' free tier and signs in with OAuth 2.0. Use the hosted server below or deploy your own.
 
-> **Credit:** the original codebase was written by [Leander Thormodsrud Andersen](https://github.com/Leander-Andersen) in [mal-mcp-worker](https://github.com/Leander-Andersen/mal-mcp-worker). The architecture, OAuth proxy and core tools are their work. This is my improved version of it: I extended the API coverage, tightened the security and made it single-user.
+> **Credit:** the original codebase was written by [Leander Thormodsrud Andersen](https://github.com/Leander-Andersen) in [mal-mcp-worker](https://github.com/Leander-Andersen/mal-mcp-worker). The architecture, OAuth proxy and core tools are their work. This is my improved version of it: I extended the API coverage, tightened the security and added access control.
+
+## Quick start
+
+Add this URL as a custom connector in Claude and sign in with your MyAnimeList account:
+
+```
+https://mal-mcp-worker.mal-mcp-worker.workers.dev/mcp
+```
+
+Or in Claude Code:
+
+```bash
+claude mcp add --transport http myanimelist https://mal-mcp-worker.mal-mcp-worker.workers.dev/mcp
+```
+
+**Privacy:** you only ever reach your own list. You sign in on MAL's site, so this server never sees your password. It does store your MAL username and access tokens in Cloudflare KV for up to 30 days after they were last renewed, or until the session is revoked. Requests pass through the server, and tool calls are not logged by its code. The hosted server is a free, best-effort service; if you prefer full control, [deploy your own](#setup).
+
+**Supported clients:** Claude (web, desktop, mobile) and clients that use a localhost OAuth callback, such as Claude Code.
 
 ## What this version adds
 
 - **More of the MAL API:** rewatch/reread tracking, priority, tags and comments, personalized suggestions, forum reading, and pagination.
-- **Single-user lock:** only the MAL account in `ALLOWED_MAL_USER` can sign in.
+- **Access control:** open the server to any MAL account or lock it to one with `ALLOWED_MAL_USER`.
 - **Tighter OAuth:** a strict `redirect_uri` allowlist, dynamic client registration and protected resource metadata.
 - **Tool annotations:** clients can tell read-only tools from destructive ones.
 - **Offline tests:** the login flow and tools are tested against a fake MAL API.
@@ -76,7 +94,7 @@ Covers manga, light novels, novels, manhwa, manhua, one-shots and doujinshi — 
 
 ## How Authentication Works
 
-The worker uses OAuth 2.0 with PKCE. You sign in on MAL's own site, so the worker never sees your password, and any account other than `ALLOWED_MAL_USER` is rejected.
+The worker uses OAuth 2.0 with PKCE. You sign in on MAL's own site, so the worker never sees your password, and each session is tied to one MAL account. `ALLOWED_MAL_USER` decides which accounts may sign in.
 
 ```
 1. MCP client connects → receives 401
@@ -85,7 +103,7 @@ The worker uses OAuth 2.0 with PKCE. You sign in on MAL's own site, so the worke
 3. Client opens the login page at /oauth/authorize
 4. User clicks "Sign in with MyAnimeList" → redirected to MAL
 5. User logs in and approves on MAL's own page
-6. Worker exchanges the code for MAL tokens, checks the username,
+6. Worker exchanges the code for MAL tokens, checks access,
    and stores the tokens in Cloudflare KV
 7. Worker issues a signed session token to the MCP client
 8. All subsequent requests use Authorization: Bearer <token>
@@ -124,7 +142,7 @@ npx wrangler kv namespace create MAL_KV
 npx wrangler kv namespace create MAL_KV --preview
 ```
 
-In `wrangler.toml`, fill in the two KV IDs, `ALLOWED_MAL_USER` and `CONTACT_EMAIL`.
+In `wrangler.toml`, fill in the two KV IDs, `CONTACT_EMAIL` and `ALLOWED_MAL_USER` (your MAL username for a private server, `"*"` for anyone).
 
 ### 3. Deploy
 
@@ -163,7 +181,7 @@ https://<your-worker>.workers.dev/auth/callback
 4. A login page opens → click **Sign in with MyAnimeList**
 5. Approve on MAL → you're connected. All 18 tools are now available.
 
-> **Sharing:** this server is single-user by design. To use it yourself, deploy your own copy.
+> **Sharing:** with `ALLOWED_MAL_USER = "*"`, anyone can connect with their own MAL account. Set a username to keep it private.
 
 ---
 
