@@ -1,12 +1,12 @@
 {
   "name": "jpbezerra-mal",
-  "description": "MyAnimeList MCP server setup",
+  "description": "MyAnimeList for Claude",
   "owner": { "name": "jpbezerra" },
   "plugins": [
     {
       "name": "myanimelist-mcp",
       "source": "./plugin",
-      "description": "Set up your own MyAnimeList (MAL) MCP server, guided by Claude."
+      "description": "Connect Claude to the MyAnimeList (MAL) MCP server you already run."
     }
   ]
 }

@@ -4,7 +4,7 @@
 
 ### Added
 - `npm run setup`: one guided command for the whole installation. Replaces `npm run init`.
-- A Claude plugin that guides the setup, installable from this repo.
+- A Claude plugin that connects to a server you already run, installable from this repo.
 
 ## 0.1.0 (jpbezerra)
 
