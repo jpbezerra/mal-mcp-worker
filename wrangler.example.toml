@@ -1,0 +1,22 @@
+# Copy to wrangler.toml (gitignored) and fill in your own values.
+name = "mal-mcp-worker"
+main = "src/index.ts"
+compatibility_date = "2026-04-02"
+
+# Secrets: set with `npx wrangler secret put <NAME>`, never write them here.
+#   MAL_CLIENT_ID, MAL_CLIENT_SECRET, SESSION_SECRET
+# For local dev, copy .dev.vars.example to .dev.vars instead.
+
+[vars]
+# The only MAL account allowed to sign in. Nobody can sign in while it is empty.
+ALLOWED_MAL_USER = ""
+# Sent as the `From` header so MAL can reach you about your traffic.
+CONTACT_EMAIL = "you@example.com"
+
+# IDs come from:
+#   npx wrangler kv namespace create MAL_KV
+#   npx wrangler kv namespace create MAL_KV --preview
+[[kv_namespaces]]
+binding = "MAL_KV"
+id = "<prod-id>"
+preview_id = "<preview-id>"

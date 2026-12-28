@@ -1,8 +1,11 @@
+// Modified from Leander-Andersen/mal-mcp-worker (Apache-2.0); see CHANGELOG.md.
 import { MalClient } from "./mal.js";
 import { CORS_HEADERS, handleMcp } from "./mcp.js";
 import { VERSION } from "./version.js";
 import {
   handleOAuthMetadata,
+  handleProtectedResourceMetadata,
+  handleRegister,
   handleAuthorize,
   handleCallback,
   handleToken,
@@ -14,6 +17,8 @@ export interface Env {
   MAL_CLIENT_ID: string;
   MAL_CLIENT_SECRET: string;
   SESSION_SECRET: string;
+  ALLOWED_MAL_USER: string;
+  CONTACT_EMAIL: string;
   MAL_KV: KVNamespace;
 }
 
@@ -31,7 +36,19 @@ export default {
       return handleOAuthMetadata(request);
     }
 
+    // Protected resource metadata, at the root and with the /mcp path suffix (RFC 9728)
+    if (
+      request.method === "GET" &&
+      (url.pathname === "/.well-known/oauth-protected-resource" ||
+        url.pathname === "/.well-known/oauth-protected-resource/mcp")
+    ) {
+      return handleProtectedResourceMetadata(request);
+    }
+
     // OAuth flow endpoints
+    if (request.method === "POST" && url.pathname === "/oauth/register") {
+      return handleRegister(request);
+    }
     if (request.method === "GET" && url.pathname === "/oauth/authorize") {
       return handleAuthorize(request, env);
     }
@@ -58,11 +75,11 @@ export default {
           status: 401,
           headers: {
             ...CORS_HEADERS,
-            "WWW-Authenticate": `Bearer realm="${baseUrl}", resource_metadata="${baseUrl}/.well-known/oauth-authorization-server"`,
+            "WWW-Authenticate": `Bearer realm="${baseUrl}", resource_metadata="${baseUrl}/.well-known/oauth-protected-resource"`,
           },
         });
       }
-      const mal = new MalClient(env.MAL_CLIENT_ID, session.mal_access_token);
+      const mal = new MalClient(env.MAL_CLIENT_ID, env.CONTACT_EMAIL, session.mal_access_token);
       return handleMcp(request, mal, true, baseUrl);
     }
 

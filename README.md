@@ -1,6 +1,20 @@
-# MAL-MCP-Worker
+# MyAnimeList MCP Server (MAL-MCP-Worker)
 
-A Cloudflare Worker that exposes the [MyAnimeList v2 API](https://myanimelist.net/apiconfig/references/api/v2) as a full read/write [MCP (Model Context Protocol)](https://modelcontextprotocol.io) server with OAuth 2.0 authentication.
+A self-hosted, single-user [MCP (Model Context Protocol)](https://modelcontextprotocol.io) server for [MyAnimeList](https://myanimelist.net). It lets Claude and other AI agents search anime and manga, manage your MAL list and read the forums through the official [MAL v2 API](https://myanimelist.net/apiconfig/references/api/v2). It runs on Cloudflare Workers' free tier and signs in with OAuth 2.0.
+
+> **Credit:** the original codebase was written by [Leander Thormodsrud Andersen](https://github.com/Leander-Andersen) in [mal-mcp-worker](https://github.com/Leander-Andersen/mal-mcp-worker). The architecture, OAuth proxy and core tools are their work. This is my improved version of it: I extended the API coverage, tightened the security and made it single-user.
+
+## What this version adds
+
+- **More of the MAL API:** rewatch/reread tracking, priority, tags and comments, personalized suggestions, forum reading, and pagination.
+- **Single-user lock:** only the MAL account in `ALLOWED_MAL_USER` can sign in.
+- **Tighter OAuth:** a strict `redirect_uri` allowlist, dynamic client registration and protected resource metadata.
+- **Tool annotations:** clients can tell read-only tools from destructive ones.
+- **Offline tests:** the login flow and tools are tested against a fake MAL API.
+
+See the [changelog](CHANGELOG.md) for the full list.
+
+---
 
 Connect it to Claude.ai (or any MCP client) and ask things like:
 - "Search for anime similar to Attack on Titan"
@@ -24,6 +38,7 @@ All tools require OAuth login — the `/mcp` endpoint returns 401 for unauthenti
 | `mal_get_anime` | Full details for one or more anime by ID | `id` or `ids[]` |
 | `mal_get_rankings` | Top anime by ranking type | — |
 | `mal_get_seasonal` | Seasonal anime chart | `year`, `season` |
+| `mal_get_suggestions` | Anime suggested for you, based on your list | — |
 | `mal_get_user_list` | A public user's anime list with personal scores, start & completion dates | `username` |
 
 ### Read — Manga & Light Novels
@@ -37,37 +52,47 @@ Covers manga, light novels, novels, manhwa, manhua, one-shots and doujinshi — 
 | `mal_get_manga_rankings` | Top manga by ranking type (use `novels` for light novels) | — |
 | `mal_get_user_manga_list` | A public user's manga list with personal scores, start & completion dates | `username` |
 
+### Read — Forum & Profile
+
+| Tool | Description | Required Params |
+|------|-------------|-----------------|
+| `mal_get_forum_boards` | Forum categories, boards and subboards | — |
+| `mal_search_forum_topics` | Search topics by text, board or user | at least one filter |
+| `mal_get_forum_topic` | Posts in a topic | `topic_id` |
+| `mal_get_my_profile` | Your MAL profile and anime statistics | — |
+
 ### Write
 
 | Tool | Description | Required Params |
 |------|-------------|-----------------|
-| `mal_update_anime_status` | Update status, score, episodes watched, start/finish dates | `anime_id` |
+| `mal_update_anime_status` | Update status, score, episodes watched, dates, rewatches, priority, tags, comments | `anime_id` |
 | `mal_delete_anime_from_list` | Remove an anime from your list | `anime_id` |
-| `mal_update_manga_status` | Update status, score, chapters/volumes read, start/finish dates | `manga_id` |
+| `mal_update_manga_status` | Update status, score, chapters/volumes read, dates, rereads, priority, tags, comments | `manga_id` |
 | `mal_delete_manga_from_list` | Remove a manga from your list | `manga_id` |
-| `mal_get_my_profile` | Your MAL profile and anime statistics | — |
 
-> **Notes:** MAL has no seasonal chart for manga, and its profile endpoint only exposes anime statistics — so there is no `mal_get_seasonal` or manga-statistics equivalent.
+> **Notes:** Search, ranking, seasonal, suggestion and forum topic tools accept `offset` for pagination. Updating `tags` or `comments` replaces the old value. MAL has no seasonal chart for manga, and its profile endpoint only exposes anime statistics — so there is no `mal_get_seasonal` or manga-statistics equivalent.
 
 ---
 
 ## How Authentication Works
 
-The worker uses OAuth 2.0 with PKCE. Each user authenticates with their own MAL account — no credentials are ever shared with the app.
+The worker uses OAuth 2.0 with PKCE. You sign in on MAL's own site, so the worker never sees your password, and any account other than `ALLOWED_MAL_USER` is rejected.
 
 ```
 1. MCP client connects → receives 401
-2. Client discovers OAuth metadata at /.well-known/oauth-authorization-server
+2. Client discovers OAuth metadata at /.well-known/oauth-protected-resource
+   and registers itself at /oauth/register
 3. Client opens the login page at /oauth/authorize
 4. User clicks "Sign in with MyAnimeList" → redirected to MAL
 5. User logs in and approves on MAL's own page
-6. Worker exchanges the code for MAL tokens, stores them in Cloudflare KV
+6. Worker exchanges the code for MAL tokens, checks the username,
+   and stores the tokens in Cloudflare KV
 7. Worker issues a signed session token to the MCP client
 8. All subsequent requests use Authorization: Bearer <token>
-9. MAL tokens are silently refreshed when they expire (31-day sessions)
+9. MAL tokens are silently refreshed when they expire
 ```
 
-User sessions are stored in Cloudflare KV and expire after 30 days, after which the user simply logs in again.
+Sessions are stored in Cloudflare KV and expire after 30 days, after which you sign in again.
 
 ---
 
@@ -87,75 +112,32 @@ User sessions are stored in Cloudflare KV and expire after 30 days, after which 
 
 ---
 
-### 2. Deploy the Worker
-
-#### Option A — Deploy from this repo (no local setup)
-
-1. Sign in at [dash.cloudflare.com](https://dash.cloudflare.com)
-2. **Workers & Pages → Create → Import from Git**
-3. Connect GitHub and select this repo
-4. Build settings:
-   - Build command: *(leave empty)*
-   - Deploy command: `npx wrangler deploy`
-5. Click **Save and Deploy**
-
-#### Option B — Fork and self-host
-
-Same as Option A but fork the repo first, giving you full control to push your own changes.
-
-#### Option C — Deploy via CLI
+### 2. Configure
 
 ```bash
-git clone https://github.com/Leander-Andersen/mal-mcp-worker.git
+git clone https://github.com/jpbezerra/mal-mcp-worker.git
 cd mal-mcp-worker
 npm install
+cp wrangler.example.toml wrangler.toml   # gitignored
+npx wrangler login
+npx wrangler kv namespace create MAL_KV
+npx wrangler kv namespace create MAL_KV --preview
+```
+
+In `wrangler.toml`, fill in the two KV IDs, `ALLOWED_MAL_USER` and `CONTACT_EMAIL`.
+
+### 3. Deploy
+
+```bash
 npm run deploy
 ```
 
----
-
-### 3. Create a KV Namespace
-
-```bash
-wrangler kv namespace create MAL_KV
-wrangler kv namespace create MAL_KV --preview
-```
-
-Paste the two IDs into `wrangler.toml`:
-
-```toml
-[[kv_namespaces]]
-binding = "MAL_KV"
-id = "<prod-id>"
-preview_id = "<preview-id>"
-```
-
-Alternatively create the namespace via the Cloudflare dashboard (**Workers & Pages → KV → Create**) and paste the ID into both fields.
-
----
-
 ### 4. Set Secrets
 
-In the Cloudflare dashboard: **Workers → your worker → Settings → Variables and Secrets → Add**
-
-| Name | Type | Value |
-|------|------|-------|
-| `MAL_CLIENT_ID` | Secret | From myanimelist.net/apiconfig |
-| `MAL_CLIENT_SECRET` | Secret | From myanimelist.net/apiconfig |
-| `SESSION_SECRET` | Secret | Random 64-char hex string (see below) |
-
-Generate `SESSION_SECRET` — paste this in your browser console (F12):
-```javascript
-Array.from(crypto.getRandomValues(new Uint8Array(32)))
-  .map(b => b.toString(16).padStart(2, '0'))
-  .join('')
-```
-
-Or via CLI:
 ```bash
-wrangler secret put MAL_CLIENT_ID
-wrangler secret put MAL_CLIENT_SECRET
-wrangler secret put SESSION_SECRET
+npx wrangler secret put MAL_CLIENT_ID
+npx wrangler secret put MAL_CLIENT_SECRET
+openssl rand -hex 32 | npx wrangler secret put SESSION_SECRET
 ```
 
 ---
@@ -179,25 +161,28 @@ https://<your-worker>.workers.dev/auth/callback
    ```
 3. Claude will prompt you to sign in with your MAL account
 4. A login page opens → click **Sign in with MyAnimeList**
-5. Approve on MAL → you're connected. All 8 tools are now available.
+5. Approve on MAL → you're connected. All 18 tools are now available.
 
-> **Sharing:** Anyone can paste your worker URL into their MCP client and sign in with their own MAL account. Each user gets their own isolated session.
+> **Sharing:** this server is single-user by design. To use it yourself, deploy your own copy.
 
 ---
 
 ## Local Development
 
 ```bash
+cp wrangler.example.toml wrangler.toml
 cp .dev.vars.example .dev.vars
 # Fill in MAL_CLIENT_ID, MAL_CLIENT_SECRET, SESSION_SECRET in .dev.vars
 
+npm run type-check
+npm test      # offline, uses a fake MAL API
 npm run dev   # starts at http://localhost:8787
 ```
 
 Test the OAuth flow manually:
 
 ```bash
-# Health check (should show version 2.0.0)
+# Health check (should show version 3.0.0)
 curl http://localhost:8787/
 
 # OAuth metadata discovery
@@ -237,6 +222,8 @@ src/version.ts  — Version constant
 | Endpoint | Purpose |
 |----------|---------|
 | `GET /.well-known/oauth-authorization-server` | RFC 8414 metadata for MCP client auto-discovery |
+| `GET /.well-known/oauth-protected-resource` | RFC 9728 metadata pointing to the authorization server |
+| `POST /oauth/register` | RFC 7591 dynamic client registration |
 | `GET /oauth/authorize` | Login page → redirects user to MAL |
 | `GET /auth/callback` | MAL redirect target — exchanges code, stores session |
 | `POST /oauth/token` | MCP client exchanges auth code for session token |
@@ -249,7 +236,10 @@ src/version.ts  — Version constant
 ## Notes
 
 - **Free to run** — Cloudflare Workers + KV free tier is more than enough for personal use
-- **Per-user sessions** — every user authenticates with their own MAL account; sessions are isolated
 - **Secrets never in source** — all credentials are Cloudflare secrets injected at runtime
 - **Auto token refresh** — MAL access tokens are silently refreshed before they expire
-- **CI** — TypeScript type-check runs on every push via GitHub Actions
+- **CI** — type-check and tests run on every push via GitHub Actions
+
+## License
+
+[Apache License 2.0](LICENSE), same as the original project. Original work © Leander Thormodsrud Andersen; modifications by [João Pedro Bezerra](https://github.com/jpbezerra).

@@ -1,3 +1,4 @@
+// Modified from Leander-Andersen/mal-mcp-worker (Apache-2.0); see CHANGELOG.md.
 import { MalClient } from "./mal.js";
 import { TOOL_DEFINITIONS, callTool } from "./tools.js";
 import { VERSION } from "./version.js";
@@ -70,7 +71,7 @@ export async function handleMcp(
           capabilities: { tools: {} },
           serverInfo: { name: "mal-mcp-worker", version: VERSION },
           instructions:
-            "MyAnimeList v2 tools. Read-only tools (search, rankings, seasonal, user lists) work without authentication. Write tools (mal_update_anime_status, mal_delete_anime_from_list, mal_get_my_profile) require MAL OAuth — authenticate at " +
+            "MyAnimeList v2 tools for the signed-in user. Updating tags or comments replaces the old value, so read the entry first. Sign in at " +
             baseUrl +
             "/oauth/authorize.",
         },
