@@ -1,16 +1,12 @@
 # Changelog
 
-## 3.1.0
+## 0.1.0 (jpbezerra)
+
+First release of this version, based on 2.0.1 of the original project. Everything below this section is the original work of Leander Thormodsrud Andersen.
 
 ### Added
 - Eleven read-only tools backed by [Tenrai](https://tenrai.org): reviews, recommendations, characters, people, staff, studios, news, episodes, videos and airing schedule. No MAL credentials are sent. A Durable Object queues and caches the requests. The approach was informed by [Grinv/mal-mcp](https://github.com/Grinv/mal-mcp).
 - Change history: every list update and delete backs up the full entry first, and is refused if the backup fails. New tools `mal_list_changes` and `mal_undo_change`.
-
-## 3.0.0 (jpbezerra)
-
-Everything below this section is the original work of Leander Thormodsrud Andersen.
-
-### Added
 - Anime list fields: `is_rewatching`, `num_times_rewatched`, `rewatch_value`, `priority`, `tags`, `comments`.
 - Manga list fields: `is_rereading`, `num_times_reread`, `reread_value`, `priority`, `tags`, `comments`.
 - These fields also appear when reading lists, and `mal_get_anime` / `mal_get_manga` show your own list entry.
