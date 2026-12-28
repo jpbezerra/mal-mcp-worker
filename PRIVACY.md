@@ -4,7 +4,7 @@ This is an unofficial, open source project, not affiliated with MyAnimeList. Its
 
 ## The plugin
 
-The `myanimelist-mcp` plugin contains instructions for Claude and connects to the server address you enter. Claude Code saves that address in your settings. The plugin sends nothing to its author.
+The `myanimelist-mcp` plugin contains only instructions for Claude. It includes no server, and it collects, stores and sends nothing itself.
 
 ## Your server
 

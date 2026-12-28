@@ -27,7 +27,7 @@ Install the MyAnimeList MCP server for me by following https://raw.githubusercon
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/jpbezerra/mal-mcp-worker)
 
-**Claude Code plugin (optional):** once your server is running, this connects it and teaches Claude to use it well. It asks for your server's address.
+**Claude Code plugin (optional):** once your server is connected, this teaches Claude to use it well.
 
 ```
 /plugin install myanimelist-mcp --marketplace jpbezerra/mal-mcp-worker
