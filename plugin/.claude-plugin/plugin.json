@@ -1,6 +1,6 @@
 {
   "name": "myanimelist-mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Set up your own MyAnimeList (MAL) MCP server: manage your anime and manga lists, reviews, schedule and more. Claude guides you step by step.",
   "author": { "name": "jpbezerra", "url": "https://github.com/jpbezerra" },
   "homepage": "https://github.com/jpbezerra/mal-mcp-worker",
