@@ -1,4 +1,4 @@
-# Run `npm run init -- <mal-username> <contact-email>` to create .dev.vars from this file.
+# Created for you by `npm run setup`.
 MAL_CLIENT_ID=
 MAL_CLIENT_SECRET=
 SESSION_SECRET=
