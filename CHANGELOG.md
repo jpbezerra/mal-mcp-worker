@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.1.0
+
+### Added
+- Eleven read-only tools backed by [Tenrai](https://tenrai.org): reviews, recommendations, characters, people, staff, studios, news, episodes, videos and airing schedule. No MAL credentials are sent. A Durable Object queues and caches the requests. The approach was informed by [Grinv/mal-mcp](https://github.com/Grinv/mal-mcp).
+- Change history: every list update and delete backs up the full entry first, and is refused if the backup fails. New tools `mal_list_changes` and `mal_undo_change`.
+
 ## 3.0.0 (jpbezerra)
 
 Everything below this section is the original work of Leander Thormodsrud Andersen.

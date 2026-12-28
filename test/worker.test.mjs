@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import worker from "../dist/index.js";
+import worker, { Tenrai } from "../dist/index.js";
 
 const BASE = "https://worker.test";
 const CLAUDE = "https://claude.ai/api/mcp/auth_callback";
@@ -12,6 +12,27 @@ const CHALLENGE = createHash("sha256").update(VERIFIER).digest("base64url");
 let calls = [];
 let malUser = "Owner";
 let malReply = {};
+let tenraiReply = () => Response.json({ data: [] });
+
+// Fake MAL list: "anime/1" -> entry, or undefined when the title is not on the list.
+let list = {};
+const blank = (kind) => ({
+  status: kind === "anime" ? "watching" : "reading", score: 0, priority: 0, tags: [], comments: "",
+  ...(kind === "anime"
+    ? { num_episodes_watched: 0, is_rewatching: false, num_times_rewatched: 0, rewatch_value: 0 }
+    : { num_volumes_read: 0, num_chapters_read: 0, is_rereading: false, num_times_reread: 0, reread_value: 0 }),
+});
+
+function patchEntry(kind, key, body) {
+  const entry = { ...(list[key] ?? blank(kind)) };
+  for (const [k, v] of body) {
+    const field = k === "num_watched_episodes" ? "num_episodes_watched" : k;
+    if (field === "tags") entry.tags = v ? v.split(",") : [];
+    else if (field.endsWith("_date")) v ? (entry[field] = v) : delete entry[field];
+    else entry[field] = typeof blank(kind)[field] === "number" ? Number(v) : typeof blank(kind)[field] === "boolean" ? v === "true" : v;
+  }
+  return (list[key] = entry);
+}
 
 globalThis.fetch = async (input, init = {}) => {
   const url = new URL(input);
@@ -20,8 +41,28 @@ globalThis.fetch = async (input, init = {}) => {
     return Response.json({ access_token: "mal-at", refresh_token: "mal-rt", expires_in: 3600 });
   }
   if (url.pathname === "/v2/users/@me") return Response.json({ id: 1, name: malUser });
+  if (url.hostname === "api.tenrai.org") return tenraiReply(url);
+  const [, kind, id, rest] = url.pathname.match(/^\/v2\/(anime|manga)\/(\d+)(\/my_list_status)?$/) ?? [];
+  if (kind && (rest || url.searchParams.get("fields")?.startsWith("my_list_status{"))) {
+    const key = `${kind}/${id}`;
+    if (init.method === "PATCH") return Response.json(patchEntry(kind, key, init.body));
+    if (init.method === "DELETE") return delete list[key], Response.json([]);
+    return Response.json({ id: Number(id), title: `Title ${id}`, ...(list[key] && { my_list_status: list[key] }) });
+  }
   return Response.json(malReply);
 };
+
+function newTenrai() {
+  const store = new Map();
+  const object = new Tenrai({
+    storage: {
+      get: async (k) => store.get(k),
+      put: async (k, v) => void store.set(k, v),
+      getAlarm: async () => 1,
+    },
+  });
+  return { idFromName: () => "id", get: () => ({ fetch: (url) => object.fetch(new Request(url)) }) };
+}
 
 function newEnv(overrides) {
   const store = new Map();
@@ -35,7 +76,12 @@ function newEnv(overrides) {
       get: async (k) => store.get(k) ?? null,
       put: async (k, v) => void store.set(k, v),
       delete: async (k) => void store.delete(k),
+      list: async ({ prefix, limit }) => ({
+        keys: [...store.keys()].filter((k) => k.startsWith(prefix)).sort().slice(0, limit).map((name) => ({ name })),
+        list_complete: true,
+      }),
     },
+    TENRAI: newTenrai(),
     ...overrides,
   };
 }
@@ -175,10 +221,11 @@ test("tool annotations", async () => {
   const env = newEnv();
   const res = await mcp(env, await login(env), "tools/list");
   const { tools } = JSON.parse((await res.text()).split("data: ")[1]).result;
-  assert.equal(tools.length, 18);
+  assert.equal(tools.length, 31);
+  assert.equal(new Set(tools.map((t) => t.name)).size, 31);
   for (const { name, annotations } of tools) {
-    assert.equal(annotations.readOnlyHint, !/^mal_(update|delete)_/.test(name), name);
-    assert.equal(annotations.destructiveHint === true, name.startsWith("mal_delete_"), name);
+    assert.equal(annotations.readOnlyHint, !/^mal_(update|delete|undo)_/.test(name), name);
+    assert.equal(annotations.destructiveHint === true, /^mal_(delete|undo)_/.test(name), name);
   }
 });
 
@@ -189,20 +236,21 @@ test("list updates send every field and reject bad input", async () => {
   const anime = {
     is_rewatching: false, num_times_rewatched: 2, rewatch_value: 5, priority: 0, tags: "", comments: "a & b",
   };
-  const res = await tool(env, token, "mal_update_anime_status", { anime_id: 1, ...anime }, { tags: ["x"], priority: 2 });
-  assert.equal(calls[0].method, "PATCH");
-  assert.equal(calls[0].url.pathname, "/v2/anime/1/my_list_status");
-  assert.equal(calls[0].headers.From, "me@example.com");
+  const res = await tool(env, token, "mal_update_anime_status", { anime_id: 1, ...anime, tags: "x" });
+  anime.tags = "x";
+  assert.deepEqual(calls.map((c) => c.method), ["GET", "PATCH"]);
+  assert.equal(calls[1].url.pathname, "/v2/anime/1/my_list_status");
+  assert.equal(calls[1].headers.From, "me@example.com");
   assert.deepEqual(
-    Object.fromEntries(calls[0].body),
+    Object.fromEntries(calls[1].body),
     Object.fromEntries(Object.entries(anime).map(([k, v]) => [k, String(v)]))
   );
   assert.match(res.text, /Tags: x/);
 
   const manga = { is_rereading: true, num_times_reread: 1, reread_value: 3, priority: 2, tags: "a,b", comments: "c" };
   await tool(env, token, "mal_update_manga_status", { manga_id: 2, ...manga });
-  assert.equal(calls[0].url.pathname, "/v2/manga/2/my_list_status");
-  assert.deepEqual(Object.keys(manga).filter((k) => !calls[0].body.has(k)), []);
+  assert.equal(calls[1].url.pathname, "/v2/manga/2/my_list_status");
+  assert.deepEqual(Object.keys(manga).filter((k) => !calls[1].body.has(k)), []);
 
   for (const [name, args] of [
     ["mal_update_anime_status", { anime_id: 1 }],
@@ -247,4 +295,120 @@ test("pagination, suggestions and forum", async () => {
   const topic = { data: { title: "Hi", posts: [{ number: 1, created_by: { name: "u" }, body: "text" }] } };
   assert.match((await tool(env, token, "mal_get_forum_topic", { topic_id: 9 }, topic)).text, /Topic: Hi[^]*#1 u[^]*text/);
   assert.equal(calls[0].url.pathname, "/v2/forum/topic/9");
+});
+
+const FULL = {
+  "anime/1": {
+    status: "completed", score: 9, num_episodes_watched: 12, is_rewatching: true, num_times_rewatched: 2, rewatch_value: 4,
+    priority: 2, tags: ["a", "b c"], comments: "note & more", start_date: "2025-01-02", finish_date: "2025-02-03",
+  },
+  "manga/2": {
+    status: "reading", score: 7, num_volumes_read: 3, num_chapters_read: 20, is_rereading: false, num_times_reread: 1,
+    reread_value: 2, priority: 1, tags: ["x"], comments: "manga note",
+  },
+};
+const changeId = (text) => text.match(/\d{13}-[0-9a-f]{8}/)[0];
+
+test("undo restores the whole entry after updates and deletes", async () => {
+  const env = newEnv();
+  const token = await login(env);
+  list = structuredClone(FULL);
+
+  const edit = { status: "dropped", score: 1, tags: "", comments: "", priority: 0, num_watched_episodes: 1, start_date: "2026-01-01" };
+  let res = await tool(env, token, "mal_update_anime_status", { anime_id: 1, ...edit });
+  assert.equal(list["anime/1"].comments, "");
+  res = await tool(env, token, "mal_undo_change", { change_id: changeId(res.text) });
+  assert.match(res.text, /Restored and verified/);
+  assert.deepEqual(list, FULL);
+
+  // The undo itself can be undone.
+  await tool(env, token, "mal_undo_change", { change_id: res.text.match(/use change (\S+)\./)[1] });
+  assert.equal(list["anime/1"].status, "dropped");
+  list = structuredClone(FULL);
+
+  for (const [kind, id] of [["anime", 1], ["manga", 2]]) {
+    res = await tool(env, token, `mal_delete_${kind}_from_list`, { [`${kind}_id`]: id });
+    assert.equal(list[`${kind}/${id}`], undefined);
+    await tool(env, token, "mal_undo_change", { change_id: changeId(res.text) });
+    assert.deepEqual(list[`${kind}/${id}`], FULL[`${kind}/${id}`]);
+  }
+
+  // Dates set by the change are cleared, and a title that was new is removed.
+  res = await tool(env, token, "mal_update_manga_status", { manga_id: 2, start_date: "2026-01-01" });
+  await tool(env, token, "mal_undo_change", { change_id: changeId(res.text) });
+  res = await tool(env, token, "mal_update_anime_status", { anime_id: 5, status: "plan_to_watch" });
+  await tool(env, token, "mal_undo_change", { change_id: changeId(res.text) });
+  assert.deepEqual(list, FULL);
+
+  const { text } = await tool(env, token, "mal_list_changes", { limit: 25 });
+  assert.equal(text.match(/Change ID/g).length, 11);
+  assert.match(text, /tags: a,b c, comments: note & more/);
+});
+
+test("no backup, no change", async () => {
+  const env = newEnv();
+  const token = await login(env);
+  const attempts = [
+    ["mal_update_anime_status", { anime_id: 1, score: 1 }],
+    ["mal_delete_anime_from_list", { anime_id: 1 }],
+  ];
+  const refused = async () => {
+    for (const [name, args] of attempts) {
+      const res = await tool(env, token, name, args);
+      assert.equal(res.isError, true);
+      assert.match(res.text, /Nothing was changed/);
+      assert.deepEqual(calls.map((c) => c.method), ["GET"]);
+    }
+  };
+
+  list = structuredClone(FULL);
+  const { put } = env.MAL_KV;
+  env.MAL_KV.put = async () => { throw new Error("KV is down"); };
+  await refused();
+  env.MAL_KV.put = put;
+  assert.deepEqual(list, FULL);
+
+  delete list["anime/1"].comments; // MAL answered without a field
+  await refused();
+  list = {};
+  assert.match((await tool(env, token, "mal_delete_anime_from_list", { anime_id: 1 })).text, /not on your list/);
+});
+
+test("history is private to each MAL user", async () => {
+  const env = newEnv({ ALLOWED_MAL_USER: "*" });
+  list = structuredClone(FULL);
+  malUser = "Owner";
+  const owner = await login(env);
+  const { text } = await tool(env, owner, "mal_update_anime_status", { anime_id: 1, score: 3 });
+  malUser = "Own";
+  const other = await login(env);
+  malUser = "Owner";
+  assert.match((await tool(env, other, "mal_list_changes", {})).text, /No changes/);
+  assert.equal((await tool(env, other, "mal_undo_change", { change_id: changeId(text) })).isError, true);
+});
+
+test("Tenrai: no credentials, cached, rate limited, errors reported", async () => {
+  const env = newEnv();
+  const token = await login(env);
+  tenraiReply = () => Response.json({ data: [{ mal_id: 1, title: "Ep", aired: "2020-01-02T00:00:00+00:00" }], pagination: { has_next_page: true } });
+
+  const first = await tool(env, token, "mal_get_episodes", { id: 1 });
+  assert.match(first.text, /1\. Ep \| 2020-01-02[^]*page=2/);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url.href, "https://api.tenrai.org/v1/anime/1/episodes?page=1");
+  assert.deepEqual(Object.keys(calls[0].headers).sort(), ["Accept", "User-Agent"]);
+  await tool(env, token, "mal_get_episodes", { id: 1 });
+  assert.equal(calls.length, 0, "second call comes from the cache");
+
+  const times = [];
+  tenraiReply = () => (times.push(Date.now()), Response.json({ data: [] }));
+  await Promise.all([2, 3, 4, 5, 6].map((id) => mcp(env, token, "tools/call", { name: "mal_get_episodes", arguments: { id } })));
+  assert.equal(times.length, 5);
+  assert.ok(times[4] - times[0] >= 990, `5th request came after ${times[4] - times[0]}ms`);
+
+  tenraiReply = () => new Response("slow down", { status: 429, headers: { "Retry-After": "60" } });
+  assert.match((await tool(env, token, "mal_get_episodes", { id: 7 })).text, /Tenrai error 429/);
+  const blocked = await tool(env, token, "mal_get_episodes", { id: 8 });
+  assert.match(blocked.text, /Try again in/);
+  assert.equal(calls.length, 0, "waits out Retry-After");
 });

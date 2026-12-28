@@ -12,6 +12,8 @@ import {
   ForumTopics,
   ForumTopicDetail,
 } from "./mal.js";
+import { History, changeEntry, formatChange, undoChange } from "./history.js";
+import { TENRAI_TOOLS, callTenraiTool } from "./tenrai.js";
 
 export interface McpToolProperty {
   type: string;
@@ -528,10 +530,37 @@ export const TOOL_DEFINITIONS: McpTool[] = [
       required: ["topic_id"],
     },
   },
+  {
+    name: "mal_list_changes",
+    annotations: READ,
+    description:
+      "List the changes made to your MAL list through this server, newest first, with the state of each entry before the change. A change that failed on MAL's side is listed too. New changes can take up to a minute to appear.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        limit: { type: "integer", description: "Number of changes to return (1–25, default 10)" },
+        cursor: { type: "string", description: "Cursor from the previous page" },
+      },
+    },
+  },
+  {
+    name: "mal_undo_change",
+    annotations: DELETE,
+    description:
+      "Restore a list entry to its full state before a change, including tags and comments. If the title was not on the list before, it is removed. Later changes to the same entry are overwritten. The undo is recorded and can be undone too.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        change_id: { type: "string", description: "Change ID from mal_list_changes or from the reply to an update or delete" },
+      },
+      required: ["change_id"],
+    },
+  },
+  ...TENRAI_TOOLS,
 ];
 
 // Validates an ID before it goes into a URL path.
-function idArg(args: Record<string, unknown>, name: string): number {
+export function idArg(args: Record<string, unknown>, name: string): number {
   const value = args[name];
   if (!Number.isInteger(value) || (value as number) < 1) {
     throw new Error(`"${name}" must be a positive integer.`);
@@ -560,6 +589,10 @@ function updateFields(
     if (!valid) throw new Error(`Invalid value for "${key}". Expected: ${prop.description}`);
     updates[key] = value as string | number | boolean;
   }
+  // An empty PATCH would still add the title to the list.
+  if (Object.keys(updates).length === 0) {
+    throw new Error("Nothing to update: pass at least one field to change.");
+  }
   return updates;
 }
 
@@ -586,6 +619,8 @@ function myEntry(ls: ListStatus & MangaListStatus, progress: string): string {
     ls.start_date && `Started: ${ls.start_date}`,
     ls.finish_date && `Completed: ${ls.finish_date}`,
     ...extraStatus(ls),
+    ls.tags?.length === 0 && "Tags: none",
+    ls.comments === "" && "Comments: none",
   ]
     .filter(Boolean)
     .join(" | ");
@@ -782,8 +817,11 @@ export async function callTool(
   name: string,
   args: Record<string, unknown>,
   mal: MalClient,
-  isAuthenticated: boolean
+  history: History,
+  tenrai: DurableObjectNamespace
 ): Promise<string> {
+  if (TENRAI_TOOLS.some((t) => t.name === name)) return callTenraiTool(name, args, tenrai);
+
   const limit = typeof args.limit === "number" ? args.limit : undefined;
   const offset = typeof args.offset === "number" ? args.offset : undefined;
 
@@ -830,14 +868,16 @@ export async function callTool(
     }
 
     case "mal_update_anime_status": {
-      if (!isAuthenticated) {
-        throw new Error("This tool requires authentication. Please connect your MAL account via OAuth.");
-      }
       const animeId = idArg(args, "anime_id");
       const updates = updateFields(name, "anime_id", args);
-      const result = await mal.updateListStatus("anime", animeId, updates);
+      const { change, result } = await changeEntry(
+        mal,
+        history,
+        { kind: "anime", media_id: animeId, action: "update", updates },
+        () => mal.updateListStatus("anime", animeId, updates)
+      );
       return [
-        `Updated anime ${animeId}:`,
+        `Updated anime ${animeId} (change ID: ${change.id}):`,
         `  Status: ${result.status}`,
         `  Score: ${result.score}`,
         `  Episodes watched: ${result.num_episodes_watched}`,
@@ -846,18 +886,17 @@ export async function callTool(
     }
 
     case "mal_delete_anime_from_list": {
-      if (!isAuthenticated) {
-        throw new Error("This tool requires authentication. Please connect your MAL account via OAuth.");
-      }
       const animeId = idArg(args, "anime_id");
-      await mal.deleteAnimeFromList(animeId);
-      return `Anime ${animeId} has been removed from your list.`;
+      const { change } = await changeEntry(
+        mal,
+        history,
+        { kind: "anime", media_id: animeId, action: "delete" },
+        () => mal.deleteFromList("anime", animeId)
+      );
+      return `Anime ${animeId} has been removed from your list. To restore it, undo change ${change.id}.`;
     }
 
     case "mal_get_my_profile": {
-      if (!isAuthenticated) {
-        throw new Error("This tool requires authentication. Please connect your MAL account via OAuth.");
-      }
       const profile = await mal.getMyProfile();
       return formatProfile(profile);
     }
@@ -897,14 +936,16 @@ export async function callTool(
     }
 
     case "mal_update_manga_status": {
-      if (!isAuthenticated) {
-        throw new Error("This tool requires authentication. Please connect your MAL account via OAuth.");
-      }
       const mangaId = idArg(args, "manga_id");
       const updates = updateFields(name, "manga_id", args);
-      const result = await mal.updateListStatus("manga", mangaId, updates);
+      const { change, result } = await changeEntry(
+        mal,
+        history,
+        { kind: "manga", media_id: mangaId, action: "update", updates },
+        () => mal.updateListStatus("manga", mangaId, updates)
+      );
       return [
-        `Updated manga ${mangaId}:`,
+        `Updated manga ${mangaId} (change ID: ${change.id}):`,
         `  Status: ${result.status}`,
         `  Score: ${result.score}`,
         `  Chapters read: ${result.num_chapters_read}`,
@@ -914,12 +955,14 @@ export async function callTool(
     }
 
     case "mal_delete_manga_from_list": {
-      if (!isAuthenticated) {
-        throw new Error("This tool requires authentication. Please connect your MAL account via OAuth.");
-      }
       const mangaId = idArg(args, "manga_id");
-      await mal.deleteMangaFromList(mangaId);
-      return `Manga ${mangaId} has been removed from your list.`;
+      const { change } = await changeEntry(
+        mal,
+        history,
+        { kind: "manga", media_id: mangaId, action: "delete" },
+        () => mal.deleteFromList("manga", mangaId)
+      );
+      return `Manga ${mangaId} has been removed from your list. To restore it, undo change ${change.id}.`;
     }
 
     case "mal_get_suggestions":
@@ -943,6 +986,19 @@ export async function callTool(
 
     case "mal_get_forum_topic":
       return formatForumTopic(await mal.getForumTopic(idArg(args, "topic_id"), limit, offset));
+
+    case "mal_list_changes": {
+      const cursor = typeof args.cursor === "string" ? args.cursor : undefined;
+      const res = await history.list(Math.min(Math.max(1, limit ?? 10), 25), cursor);
+      if (res.changes.length === 0) return "No changes recorded.";
+      return (
+        res.changes.map(formatChange).join("\n\n") +
+        (res.cursor ? `\n\nMore changes available: use cursor=${res.cursor}` : "")
+      );
+    }
+
+    case "mal_undo_change":
+      return undoChange(mal, history, String(args.change_id ?? ""));
 
     default:
       throw new Error(`Unknown tool: "${name}"`);

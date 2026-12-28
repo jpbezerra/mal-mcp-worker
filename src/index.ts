@@ -1,6 +1,7 @@
 // Modified from Leander-Andersen/mal-mcp-worker (Apache-2.0); see CHANGELOG.md.
 import { MalClient } from "./mal.js";
 import { CORS_HEADERS, handleMcp } from "./mcp.js";
+import { History } from "./history.js";
 import { VERSION } from "./version.js";
 import {
   handleOAuthMetadata,
@@ -13,6 +14,8 @@ import {
   resolveSession,
 } from "./auth.js";
 
+export { Tenrai } from "./tenrai.js";
+
 export interface Env {
   MAL_CLIENT_ID: string;
   MAL_CLIENT_SECRET: string;
@@ -20,6 +23,7 @@ export interface Env {
   ALLOWED_MAL_USER: string;
   CONTACT_EMAIL: string;
   MAL_KV: KVNamespace;
+  TENRAI: DurableObjectNamespace;
 }
 
 export default {
@@ -80,7 +84,8 @@ export default {
         });
       }
       const mal = new MalClient(env.MAL_CLIENT_ID, env.CONTACT_EMAIL, session.mal_access_token);
-      return handleMcp(request, mal, true, baseUrl);
+      const history = new History(env.MAL_KV, session.mal_username);
+      return handleMcp(request, mal, history, env.TENRAI, baseUrl);
     }
 
     // Health check
