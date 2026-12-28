@@ -26,9 +26,10 @@ rl.on("SIGINT", () => process.exit(130));
 
 async function ask(question, valid, hint, { secret = false, current } = {}) {
   for (;;) {
-    process.stdout.write(`${question}${current ? (secret ? " [Enter keeps the saved one]" : ` [${current}]`) : ""}: `);
+    const prompt = `${question}${current ? (secret ? " [Enter keeps the saved one]" : ` [${current}]`) : ""}: `;
+    if (secret) process.stdout.write(prompt);
     hidden = secret;
-    const answer = (await rl.question("")).trim() || current || "";
+    const answer = (await rl.question(secret ? "" : prompt)).trim() || current || "";
     hidden = false;
     if (secret) process.stdout.write("\n");
     if (valid.test(answer)) return answer;
