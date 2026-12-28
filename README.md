@@ -230,6 +230,10 @@ src/version.ts  — Version constant
 - **Auto token refresh** — MAL access tokens are silently refreshed before they expire
 - **CI** — type-check and tests run on every push via GitHub Actions
 
+## Privacy
+
+Your data stays in your own accounts. See [PRIVACY.md](PRIVACY.md).
+
 ## License
 
 [Apache License 2.0](LICENSE), same as the original project. Original work © Leander Thormodsrud Andersen; modifications by [João Pedro Bezerra](https://github.com/jpbezerra).
