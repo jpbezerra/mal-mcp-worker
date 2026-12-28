@@ -16,6 +16,8 @@ Everything below this section is the original work of Leander Thormodsrud Anders
 - Offline test suite (`npm test`), also run in CI.
 
 ### Changed
+- New sign-in and error pages: light and dark themes, no scripts, a strict content security policy, and the name of the site asking for access.
+- Project logo and favicon.
 - `ALLOWED_MAL_USER` controls who can sign in: one account, or `*` for anyone. Checked at login and on every request.
 - `redirect_uri` is restricted to Claude's callbacks and loopback addresses.
 - Invalid list updates return an error instead of being silently dropped, and empty updates are refused.

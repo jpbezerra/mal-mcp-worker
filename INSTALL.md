@@ -69,7 +69,9 @@ Note the `https://….workers.dev` URL it prints. Nobody can sign in yet.
 
 1. Open [myanimelist.net/apiconfig](https://myanimelist.net/apiconfig) and click **Create ID**.
 2. Choose the app type **web** and set the redirect URL to `<worker URL>/auth/callback`.
-3. Open `.dev.vars` in an editor, fill in `MAL_CLIENT_ID` and `MAL_CLIENT_SECRET`, and save.
+3. Fill in the other required fields. The description needs at least 50 characters. For **App Logo URL** you can use `<worker URL>/logo.png`.
+4. Submit, go back to the list and click **Edit** on the app to see its Client ID and Client Secret.
+5. Open `.dev.vars` in an editor, fill in `MAL_CLIENT_ID` and `MAL_CLIENT_SECRET`, and save.
 
 ### 7. Upload the settings
 
