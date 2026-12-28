@@ -232,226 +232,98 @@ export async function handleAuthorize(request: Request, env: AuthEnv): Promise<R
   malAuthUrl.searchParams.set("code_challenge_method", "plain");
   malAuthUrl.searchParams.set("redirect_uri", `${baseUrl}/auth/callback`);
 
-  return new Response(loginPage(malAuthUrl.toString()), {
-    headers: { "Content-Type": "text/html; charset=utf-8" },
-  });
+  // The host comes from an allowlisted URL, so it is safe to print.
+  return loginPage(malAuthUrl.toString(), new URL(redirectUri).host);
 }
 
-function loginPage(malAuthUrl: string): string {
-  return `<!DOCTYPE html>
+// Shared shell for the pages people see. No scripts, and it can't be framed.
+function page(title: string, body: string, status = 200): Response {
+  const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Connect MyAnimeList</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>${title}</title>
+  <link rel="icon" href="/logo.svg" type="image/svg+xml">
   <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
     :root {
-      --bubblegum:  #FFB2B7;
-      --light-pink: #FFD5D8;
-      --highlight:  #FF8F9A;
-      --hot-pink:   #FF6B9D;
-      --deep-rose:  #501928;
-      --rose-shadow: #D88090;
+      --bg: #dfe9fd; --card: #fff; --text: #10214a; --muted: #4d5f88;
+      --line: #d5e0f7; --accent: #2456d6; --accent-hover: #1c46b3;
     }
-
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0a1433; --card: #12204a; --text: #eaf0ff; --muted: #a5b6e0;
+        --line: #263869; --accent: #3767e8; --accent-hover: #2456d6;
+      }
+    }
+    * { box-sizing: border-box; margin: 0; }
     body {
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: var(--light-pink);
-      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-      cursor: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><text y='24' font-size='24'>🩷</text></svg>") 16 16, auto;
+      min-height: 100vh; display: grid; place-items: center; padding: 24px;
+      background: var(--bg); color: var(--text);
+      font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
     }
-
-    body::before {
-      content: '';
-      position: fixed;
-      inset: 0;
-      background-image: radial-gradient(circle, var(--bubblegum) 1.5px, transparent 1.5px);
-      background-size: 28px 28px;
-      pointer-events: none;
-      z-index: 0;
+    main {
+      width: 100%; max-width: 400px; padding: 32px;
+      background: var(--card); border: 1px solid var(--line); border-radius: 12px;
     }
-
-    .card {
-      position: relative;
-      z-index: 1;
-      background: #fff;
-      border: 2px solid var(--bubblegum);
-      border-radius: 28px;
-      padding: 48px 40px 40px;
-      width: 100%;
-      max-width: 420px;
-      text-align: center;
-      box-shadow: 0 6px 0 var(--rose-shadow), 0 12px 32px rgba(80,25,40,.15);
+    img { display: block; width: 48px; height: 48px; margin-bottom: 20px; }
+    h1 { font-size: 20px; line-height: 1.3; font-weight: 600; margin-bottom: 8px; }
+    p { color: var(--muted); overflow-wrap: anywhere; }
+    strong { color: var(--text); font-weight: 600; }
+    ul { list-style: none; padding: 0; margin: 24px 0; border-top: 1px solid var(--line); }
+    li { padding: 11px 0; border-bottom: 1px solid var(--line); }
+    a.button {
+      display: block; padding: 12px 16px; border-radius: 8px; text-align: center;
+      background: var(--accent); color: #fff; font-weight: 600; text-decoration: none;
     }
-
-    .blossom {
-      width: 72px;
-      height: 72px;
-      background: var(--bubblegum);
-      border-radius: 50%;
-      margin: 0 auto 24px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 36px;
-      box-shadow: 0 4px 0 var(--highlight);
-      animation: heartbeat 1.8s ease-in-out infinite;
-      transform-origin: center;
-    }
-
-    @keyframes heartbeat {
-      0%, 100% { transform: scale(1); }
-      14%       { transform: scale(1.08); }
-      28%       { transform: scale(1); }
-      42%       { transform: scale(1.05); }
-      56%       { transform: scale(1); }
-    }
-
-    h1 {
-      color: var(--deep-rose);
-      font-size: 22px;
-      font-weight: 700;
-      letter-spacing: -0.3px;
-      margin-bottom: 8px;
-    }
-
-    .subtitle {
-      color: var(--rose-shadow);
-      font-size: 14px;
-      line-height: 1.6;
-      margin-bottom: 28px;
-    }
-
-    .perms {
-      background: var(--light-pink);
-      border: 1.5px solid var(--bubblegum);
-      border-radius: 16px;
-      padding: 16px 18px;
-      margin-bottom: 24px;
-      text-align: left;
-    }
-
-    .perms-label {
-      color: var(--rose-shadow);
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.8px;
-      text-transform: uppercase;
-      margin-bottom: 10px;
-    }
-
-    .perm {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      color: var(--deep-rose);
-      font-size: 13px;
-      margin-bottom: 7px;
-    }
-
-    .perm:last-child { margin-bottom: 0; }
-
-    .pip {
-      width: 7px;
-      height: 7px;
-      background: var(--hot-pink);
-      border-radius: 50%;
-      flex-shrink: 0;
-    }
-
-    .btn {
-      display: block;
-      width: 100%;
-      padding: 14px;
-      background: var(--highlight);
-      color: #fff;
-      text-decoration: none;
-      border-radius: 14px;
-      font-size: 15px;
-      font-weight: 700;
-      letter-spacing: 0.2px;
-      border: none;
-      box-shadow: 0 4px 0 var(--hot-pink);
-      transition: transform 0.1s ease, box-shadow 0.1s ease;
-    }
-
-    .btn:hover {
-      background: var(--hot-pink);
-      transform: translateY(-2px);
-      box-shadow: 0 6px 0 #d45085;
-    }
-
-    .btn:active {
-      transform: translateY(2px);
-      box-shadow: 0 2px 0 var(--hot-pink);
-    }
-
-    .footer {
-      margin-top: 18px;
-      color: var(--rose-shadow);
-      font-size: 12px;
-      line-height: 1.7;
-    }
-
-    .footer a { color: var(--hot-pink); text-decoration: none; }
-    .footer a:hover { color: var(--deep-rose); }
+    a.button:hover { background: var(--accent-hover); }
+    a.button:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+    .note { margin-top: 20px; font-size: 13px; }
   </style>
 </head>
 <body>
-  <div class="card">
-    <div class="blossom">🌸</div>
-    <h1>Connect MyAnimeList</h1>
-    <p class="subtitle">Sign in with your MAL account to give Claude<br>access to your anime and manga lists.</p>
-
-    <div class="perms">
-      <div class="perms-label">This will allow Claude to</div>
-      <div class="perm"><span class="pip"></span> Read your lists &amp; profile</div>
-      <div class="perm"><span class="pip"></span> Update status, scores, tags &amp; notes</div>
-      <div class="perm"><span class="pip"></span> Set start &amp; completion dates</div>
-      <div class="perm"><span class="pip"></span> Add &amp; remove anime and manga</div>
-    </div>
-
-    <a href="${malAuthUrl}" class="btn">Sign in with MyAnimeList 🩷</a>
-
-    <p class="footer">
-      You'll be redirected to MyAnimeList to authorize.<br>
-      Your password is never seen by this app.<br>
-      <a href="https://myanimelist.net" target="_blank">myanimelist.net</a>
-    </p>
-  </div>
-
-  <script>
-    document.addEventListener('click', e => {
-      const colors = ['#FFB2B7','#FF8F9A','#FF6B9D','#FFD5D8','#D88090','#ff85c2'];
-      for (let i = 0; i < 6; i++) {
-        const heart = document.createElement('span');
-        heart.textContent = '♥';
-        heart.style.cssText = \`position:fixed;left:\${e.clientX}px;top:\${e.clientY}px;color:\${colors[i % colors.length]};font-size:\${10 + Math.random()*14}px;pointer-events:none;z-index:9999;transition:all .9s ease-out;opacity:1;\`;
-        document.body.appendChild(heart);
-        requestAnimationFrame(() => {
-          heart.style.transform = \`translate(\${(Math.random()-0.5)*80}px,\${-40 - Math.random()*60}px)\`;
-          heart.style.opacity = '0';
-        });
-        setTimeout(() => heart.remove(), 950);
-      }
-    });
-  </script>
+  <main>
+    <img src="/logo.svg" alt="">
+${body}
+  </main>
 </body>
 </html>`;
+  return new Response(html, {
+    status,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Content-Security-Policy":
+        "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'",
+    },
+  });
+}
+
+function loginPage(malAuthUrl: string, clientHost: string): Response {
+  return page(
+    "Connect MyAnimeList",
+    `    <h1>Connect your MyAnimeList account</h1>
+    <p>An app at <strong>${clientHost}</strong> is asking for access. It will be able to:</p>
+    <ul>
+      <li>Read your profile, anime list and manga list</li>
+      <li>Update status, progress, scores, dates, tags and notes</li>
+      <li>Add and remove titles from your lists</li>
+    </ul>
+    <a class="button" href="${malAuthUrl.replace(/&/g, "&amp;")}">Continue with MyAnimeList</a>
+    <p class="note">You sign in on myanimelist.net, so this server never sees your password. Unofficial project, not affiliated with MyAnimeList.</p>`
+  );
 }
 
 // --- Callback endpoint ---
 
 function errorPage(message: string, status = 400): Response {
   const safe = message.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-  return new Response(
-    `<!DOCTYPE html><html><head><title>Auth Error</title></head><body><h2>Authentication Error</h2><p>${safe}</p><p>Please close this tab and try again.</p></body></html>`,
-    { status, headers: { "Content-Type": "text/html; charset=utf-8" } }
+  return page(
+    "Sign-in failed",
+    `    <h1>Sign-in failed</h1>
+    <p>${safe}</p>
+    <p class="note">Close this tab and try connecting again.</p>`,
+    status
   );
 }
 

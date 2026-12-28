@@ -2,6 +2,10 @@ name = "mal-mcp-worker"
 main = "src/index.ts"
 compatibility_date = "2026-04-02"
 
+# Logo and favicon
+[assets]
+directory = "public"
+
 # Nothing personal goes in this file. All settings are secrets: see .dev.vars.example.
 
 # No ID on purpose: Wrangler creates the namespace on the first deploy and reuses it later.
