@@ -7,7 +7,7 @@
     "deploy": "wrangler deploy",
     "type-check": "tsc --noEmit",
     "test": "wrangler deploy --dry-run --outdir dist && node --test",
-    "init": "node scripts/init.mjs"
+    "setup": "node scripts/setup.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20250401.0",
