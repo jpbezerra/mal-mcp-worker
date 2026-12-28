@@ -158,7 +158,7 @@ npm run dev   # starts at http://localhost:8787
 Test the OAuth flow manually:
 
 ```bash
-# Health check (should show version 3.1.0)
+# Health check (should show version 0.1.0)
 curl http://localhost:8787/
 
 # OAuth metadata discovery
