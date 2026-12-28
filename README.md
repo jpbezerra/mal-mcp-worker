@@ -10,12 +10,6 @@ An [MCP (Model Context Protocol)](https://modelcontextprotocol.io) server for [M
 
 It takes about five minutes and is free. You need a Cloudflare account and a MyAnimeList account.
 
-**Easiest, with Claude Code:** install the plugin, then say "set up MyAnimeList".
-
-```
-/plugin install myanimelist-mcp --marketplace jpbezerra/mal-mcp-worker
-```
-
 **In a terminal:** one command guides you through everything.
 
 ```bash
@@ -32,6 +26,12 @@ Install the MyAnimeList MCP server for me by following https://raw.githubusercon
 **Without a terminal:** use the button and follow [INSTALL.md](INSTALL.md#without-a-terminal).
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/jpbezerra/mal-mcp-worker)
+
+**Claude Code plugin (optional):** once your server is running, this connects it and teaches Claude to use it well. It asks for your server's address.
+
+```
+/plugin install myanimelist-mcp --marketplace jpbezerra/mal-mcp-worker
+```
 
 **Supported clients:** Claude (web, desktop, mobile) and clients that use a localhost OAuth callback, such as Claude Code.
 
